@@ -9,6 +9,7 @@ import { resolveBoard, syncBoards } from './pinterest.js';
 import { buildList, listAsText, DEFAULT_PANTRY, PANTRY_AISLE } from './grocery.js';
 import { chef, flame, trophy } from './sprites.js';
 import { XP, levelOf, BADGES, checkBadges } from './badges.js';
+import { ico, badgeArt } from './icons.js';
 import { makePhoto, PHOTO_VERSION, imageForAI } from './photo.js';
 import { questState, bump, cookedToday, streakNow, STREAK_BONUS, QUEST_XP_ALL, today } from './quests.js';
 import { VERSION } from './version.js';
@@ -242,9 +243,9 @@ function libraryView() {
   <header class="top">
     <div class="brand">${logoSvg({ size: 36 })}<span class="word">bit<i>recipe</i></span></div>
     ${session.syncing ? '<span class="pill sync">⟳ PINTEREST</span>' : ''}
-    <button class="icon-btn" data-go="#/plan" aria-label="Meal plan">📅</button>
-    <button class="icon-btn cartbtn" data-go="#/list" aria-label="Grocery list">🛒${db.grocery.entries.length + db.grocery.manual.length ? `<i>${db.grocery.entries.length + db.grocery.manual.length}</i>` : ''}</button>
-    <button class="icon-btn" data-go="#/settings" aria-label="Settings">⚙</button>
+    <button class="icon-btn" data-go="#/plan" aria-label="Meal plan">${ico('calendar', 24)}</button>
+    <button class="icon-btn cartbtn" data-go="#/list" aria-label="Grocery list">${ico('cart', 24)}${db.grocery.entries.length + db.grocery.manual.length ? `<i>${db.grocery.entries.length + db.grocery.manual.length}</i>` : ''}</button>
+    <button class="icon-btn" data-go="#/settings" aria-label="Settings">${ico('gear', 24)}</button>
   </header>
   <main>
     ${session.update ? `<div class="flag good updbar"><b>v${esc(session.update.version)} is out!</b> <button class="btn good" data-update>⬇ UPDATE</button></div>` : ''}
@@ -964,7 +965,7 @@ function badgesView() {
   <header class="top"><button class="icon-btn" data-back aria-label="Back">◀</button><div class="title">BADGES</div></header>
   <main>
     ${levelBar()}
-    <div class="badges">${BADGES.map((b) => `<div class="badge${got[b.id] ? ' got' : ''}">${trophy(32)}<b>${esc(b.name)}</b><span>${esc(b.desc)}</span></div>`).join('')}</div>
+    <div class="badges">${BADGES.map((b) => `<div class="badge${got[b.id] ? ' got' : ''}">${badgeArt(b.id, 40)}<b>${esc(b.name)}</b><span>${esc(b.desc)}</span></div>`).join('')}</div>
     <p class="small muted" style="text-align:center;margin-top:16px">XP: cook a recipe +${XP.cook} · save a recipe +${XP.save} · write your own +${XP.write} · make your own version +${XP.version} · start a grocery list +${XP.grocery}<br>Level ${L.level}: ${esc(L.title)}</p>
   </main>`;
 }
