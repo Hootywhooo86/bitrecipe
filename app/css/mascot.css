@@ -1,0 +1,69 @@
+/* Bit the chef mascot + his pixel kitchen. All motion uses steps(); html.calm turns it off (app.css). */
+
+/* two-frame flip used by every animated group: .k0 / .k1 */
+.mc-anim > .k1 { opacity: 0; }
+.mc-anim > .k0 { animation: mcA var(--mc-d, .8s) steps(1) infinite; }
+.mc-anim > .k1 { animation: mcB var(--mc-d, .8s) steps(1) infinite; }
+@keyframes mcA { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes mcB { 0% { opacity: 0; } 50% { opacity: 1; } }
+
+/* idle: blink for a moment every few seconds */
+.mc-idle > .k0, .mc-oops > .k0 { animation: mcBlinkA 4.2s steps(1) infinite; }
+.mc-idle > .k1, .mc-oops > .k1 { animation: mcBlinkB 4.2s steps(1) infinite; }
+@keyframes mcBlinkA { 0%, 93% { opacity: 1; } 94%, 97% { opacity: 0; } 98% { opacity: 1; } }
+@keyframes mcBlinkB { 0%, 93% { opacity: 0; } 94%, 97% { opacity: 1; } 98% { opacity: 0; } }
+.mc-happy, .mc-cheer { --mc-d: .7s; }
+.mc-celebrate { --mc-d: .5s; }
+.mc-cook, .mc-stir { --mc-d: .6s; }
+.mc-sleepy { --mc-d: 2.4s; }
+.mc-zzz { --mc-d: 1.6s; }
+.mc-steam { --mc-d: .9s; }
+.mc-lights { --mc-d: 1.2s; }
+.mc-hearts { --mc-d: 1s; }
+.mc-snowfall { animation: mcFall 3.6s steps(12) infinite; }
+@keyframes mcFall { from { transform: translateY(0); } to { transform: translateY(12px); } }
+
+.mc-bit, .mc-scene-svg { display: block; image-rendering: pixelated; }
+
+/* ---------- home hero card ---------- */
+.mc-card { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; overflow: hidden; }
+.mc-scene { flex: none; padding: 0; border: 2px solid var(--edge); background: none; line-height: 0; box-shadow: 2px 2px 0 #0006; }
+.mc-scene .mc-scene-svg { width: 150px; height: 95px; }
+.mc-scene:focus-visible { outline: 2px dashed var(--accent2); outline-offset: 2px; }
+.mc-hop { animation: mcHop .4s steps(4) 1; }
+@keyframes mcHop { 0%, 100% { transform: translateY(0); } 25%, 75% { transform: translateY(-4px); } 50% { transform: translateY(-6px); } }
+
+.mc-bubble { position: relative; flex: 1; min-width: 0; background: var(--bg); border: 2px solid var(--edge); padding: 7px 10px; box-shadow: 3px 3px 0 #0006;
+  font-size: 13.5px; line-height: 1.35; }
+/* pixel tail pointing at Bit */
+.mc-bubble::before, .mc-bubble::after { content: ''; position: absolute; left: -10px; top: 18px; width: 8px; height: 8px;
+  background: var(--edge); clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+.mc-bubble::after { left: -6px; width: 6px; height: 4px; top: 20px; background: var(--bg); }
+.mc-bubble b { display: block; font-size: 15px; color: var(--accent2); line-height: 1.3; margin-bottom: 2px; letter-spacing: .5px; }
+.mc-bubble .mc-line a { color: var(--accent2); font-weight: 600; }
+
+.mc-night .mc-bubble b { color: var(--lane1); }
+.mc-winter .mc-bubble b { text-shadow: 1px 1px 0 #0008; }
+
+/* card-wide pixel snow (December). A 2x2 square with many hard box-shadows. */
+.mc-snow { position: absolute; left: 0; top: -60px; width: 2px; height: 2px; background: #fff; pointer-events: none; z-index: 2; opacity: .85;
+  box-shadow: 20px 8px #fff, 54px 30px #dfe8ff, 96px 4px #fff, 140px 22px #fff, 176px 46px #dfe8ff, 212px 12px #fff, 248px 36px #fff,
+    286px 6px #dfe8ff, 322px 28px #fff, 358px 50px #fff, 36px 52px #fff, 118px 56px #dfe8ff, 196px 0 #fff, 270px 58px #fff, 340px 14px #dfe8ff;
+  animation: mcSnow 6s steps(30) infinite; }
+.mc-snow2 { left: 10px; top: -60px; width: 2px; height: 2px; opacity: .55;
+  box-shadow: 8px 20px #fff, 70px 44px #fff, 130px 10px #fff, 160px 34px #fff, 230px 50px #fff, 300px 20px #fff, 380px 40px #fff,
+    44px 6px #fff, 104px 30px #fff, 258px 4px #fff, 346px 56px #fff;
+  animation-duration: 9s; animation-delay: -4s; }
+@keyframes mcSnow { from { transform: translateY(0); } to { transform: translateY(180px); } }
+html.calm .mc-snow { top: 4px; }
+html.calm .mc-snow2 { top: 30px; }
+
+/* ---------- empty states ---------- */
+.mc-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.mc-empty .mc-bit { width: 80px; height: 80px; filter: drop-shadow(3px 3px 0 #0006); }
+.mc-empty-text { max-width: 300px; }
+.mc-empty-text b { display: block; font-family: var(--px); font-weight: 400; font-size: 16px; color: var(--ink); margin-bottom: 4px; letter-spacing: .5px; }
+
+/* calm mode: show first frames only */
+html.calm .mc-anim > .k1 { opacity: 0 !important; }
+html.calm .mc-anim > .k0 { opacity: 1 !important; }
