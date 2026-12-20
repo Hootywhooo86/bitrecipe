@@ -413,3 +413,160 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
 .pantry[open] summary { margin-bottom: 8px; }
 .pantry li { opacity: .75; }
 .sharedbar { margin-bottom: 12px; }
+
+/* =====================================================================
+   128-bit UI chrome
+   Detailed late-16/32-bit console UI: notched pixel corners, 1px inner
+   highlight + dark lower edge, 2-tone bevelled buttons that press onto
+   their ledge, segmented bars, pixel ticks and a pixel speech-bubble toast.
+   Every colour is derived from the theme tokens, so presets and custom
+   palettes repaint all of it. All motion uses steps(); html.calm turns it off.
+   ===================================================================== */
+:root {
+  --hl: color-mix(in srgb, white 9%, transparent);           /* 1px inner highlight */
+  --lo: color-mix(in srgb, black 34%, transparent);          /* dark lower edge */
+  --bev-hi: color-mix(in srgb, white 36%, transparent);      /* button bevel light */
+  --bev-lo: color-mix(in srgb, black 20%, transparent);      /* button bevel dark */
+  --well: color-mix(in srgb, black 30%, transparent);        /* recessed inset */
+  --drop: color-mix(in srgb, black 45%, transparent);        /* hard drop shadow */
+  --dither: color-mix(in srgb, var(--ink) 3%, transparent);  /* page checker */
+  --glow: color-mix(in srgb, var(--accent) 8%, transparent);
+  --tick: color-mix(in srgb, var(--good) 18%, black);
+  --txt-sh: color-mix(in srgb, var(--accent-deep) 55%, black);
+  /* notched rectangle + 3px drop shadow (shadow notched too) */
+  --notch-sh: polygon(2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% 3px, calc(100% + 1px) 3px, calc(100% + 1px) 5px,
+    calc(100% + 3px) 5px, calc(100% + 3px) calc(100% + 1px), calc(100% + 1px) calc(100% + 1px), calc(100% + 1px) calc(100% + 3px),
+    5px calc(100% + 3px), 5px calc(100% + 1px), 3px calc(100% + 1px), 3px 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px), 0 2px, 2px 2px);
+  /* notched rectangle + 3px ledge underneath (buttons) */
+  --notch-ledge: polygon(2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% + 1px), calc(100% - 2px) calc(100% + 1px),
+    calc(100% - 2px) calc(100% + 3px), 2px calc(100% + 3px), 2px calc(100% + 1px), 0 calc(100% + 1px), 0 2px, 2px 2px);
+  /* plain notched rectangle */
+  --notch: polygon(2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px),
+    calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px), 0 2px, 2px 2px);
+}
+html[data-light="1"] { --hl: color-mix(in srgb, white 70%, transparent); --lo: color-mix(in srgb, black 14%, transparent);
+  --well: color-mix(in srgb, black 12%, transparent); --drop: color-mix(in srgb, var(--edge) 55%, transparent);
+  --dither: color-mix(in srgb, var(--ink) 4%, transparent); --txt-sh: transparent; }
+
+/* ---------- page: dot grid over a fine 2px dither, soft accent glow at the top ---------- */
+body {
+  background-image: radial-gradient(var(--dot) 1.5px, transparent 1.5px),
+    repeating-conic-gradient(var(--dither) 0 25%, transparent 0 50%),
+    linear-gradient(180deg, var(--glow), transparent 360px);
+  background-size: 20px 20px, 4px 4px, 100% 360px;
+  background-repeat: repeat, repeat, no-repeat;
+}
+
+/* ---------- top bar: a HUD strip ---------- */
+.top { background: color-mix(in srgb, var(--panel) 45%, var(--bg)); border-bottom: 2px solid var(--edge);
+  box-shadow: inset 0 -1px 0 var(--hl), 0 2px 0 var(--lo); }
+.brand .word, .h, .win .xp, .stat b { text-shadow: 1px 1px 0 var(--txt-sh); }
+.win .xp { text-shadow: 2px 2px 0 var(--txt-sh); }
+
+/* ---------- panels: notched corners, inner highlight, dark lower edge, hard shadow ---------- */
+.panel, .badge.got, .celebrate {
+  clip-path: var(--notch-sh);
+  box-shadow: 3px 3px 0 var(--drop), inset 1px 1px 0 var(--hl), inset 0 -2px 0 var(--lo);
+}
+.tcard:not(.wait):not(.fin), .sheetbox { box-shadow: 3px 3px 0 var(--drop), inset 1px 1px 0 var(--hl), inset 0 -2px 0 var(--lo); }
+.sheetbox { box-shadow: inset 1px 1px 0 var(--hl); border-top-color: var(--accent2); }
+.planday.now { border-color: var(--accent2); }
+.rcard .strip { box-shadow: inset -2px 0 0 var(--lo); }
+.rcard:active { transform: translate(2px, 2px); }
+.rcard { transition: transform 80ms steps(2); }
+
+/* small notched boxes */
+.stat, .chip, .seg-ctl, .xpbar, .quest, .loadbar, .lanepick button, .engines button, .fchip, .src, .lvtag, .favbtn, .scaler button,
+.cardcart, .note .x, .planrow .x, .ed-row .x, .swapbtn, .page .x { clip-path: var(--notch); }
+/* recessed wells */
+.stat, .field, .seg-ctl, .scaler output { box-shadow: inset 2px 2px 0 var(--well), inset -1px -1px 0 var(--hl); }
+.scaler output { box-shadow: none; }
+
+/* ---------- buttons: 2-tone bevel on a 3px ledge, press drops onto the ledge ---------- */
+.btn, .icon-btn { clip-path: var(--notch-ledge); transition: transform 60ms steps(2), box-shadow 60ms steps(2); }
+.btn { --ledge: var(--accent-deep); }
+.btn.alt { --ledge: var(--accent2-deep); }
+.btn.good { --ledge: var(--good-deep); }
+.btn.ghost, .icon-btn { --ledge: var(--lo); --bev-hi: var(--hl); }
+.btn.ai { --ledge: var(--accent-deep); }
+.btn, .btn.alt, .btn.good, .btn.ghost, .btn.ai, .icon-btn {
+  box-shadow: inset 2px 2px 0 var(--bev-hi), inset -2px -3px 0 var(--bev-lo), 0 3px 0 var(--ledge);
+}
+.icon-btn { background: color-mix(in srgb, var(--panel) 85%, var(--ink)); }
+html[data-light="1"] .icon-btn { background: var(--panel); }
+.btn:active, .btn.alt:active, .btn.good:active, .btn.ghost:active, .btn.ai:active, .icon-btn:active {
+  transform: translateY(3px);
+  box-shadow: inset 2px 3px 0 var(--bev-lo), inset -2px -2px 0 var(--bev-hi);
+}
+.btn:disabled, .btn:disabled:active { transform: none; box-shadow: inset 2px 2px 0 var(--bev-hi), 0 3px 0 var(--ledge); filter: grayscale(.6); }
+/* selected chips / segments get the same raised bevel */
+.seg-ctl button.on, .fchip.on, .engines button.on, .lanepick button.on, .lvtag {
+  box-shadow: inset 2px 2px 0 var(--bev-hi), inset -2px -2px 0 var(--bev-lo);
+}
+.fchip, .engines button { box-shadow: inset 1px 1px 0 var(--hl), inset 0 -2px 0 var(--lo); }
+.fchip:active, .engines button:active, .lanepick button:active, .scaler button:active, .favbtn:active, .cardcart:active { transform: translateY(2px); }
+
+/* ---------- pixel focus ring ---------- */
+:focus { outline: none; }
+:focus-visible { outline: 2px dashed var(--accent2); outline-offset: 3px; }
+.btn:focus-visible, .icon-btn:focus-visible, .panel:focus-visible, .fchip:focus-visible, .stat:focus-visible { clip-path: none; }
+.field:focus-visible { outline: none; }
+.field:focus { border-color: var(--accent2); box-shadow: inset 2px 2px 0 var(--well), 0 0 0 2px color-mix(in srgb, var(--accent2) 30%, transparent); }
+
+/* ---------- segmented progress bars ---------- */
+.xpbar, .quest { --track: var(--bg); height: 16px; background: var(--track); box-shadow: inset 0 2px 0 var(--well); overflow: hidden; }
+.quest { --track: var(--panel); }
+.xpbar i, .quest i { box-shadow: inset 0 2px 0 var(--bev-hi), inset 0 -3px 0 var(--bev-lo); }
+.xpbar i { background: var(--accent2); transition: width .5s steps(8); }
+.quest i { background: var(--good); }
+.xpbar::after, .quest::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 8px, var(--track) 8px 10px); }
+.loadbar { background: var(--bg); box-shadow: inset 0 2px 0 var(--well); }
+.loadbar i { box-shadow: inset 0 2px 0 var(--bev-hi), inset 0 -3px 0 var(--bev-lo);
+  background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 10px); }
+.tprog { height: 4px; background: repeating-linear-gradient(90deg, var(--accent2) 0 6px, transparent 6px 8px); }
+
+/* ---------- pixel checkboxes with a drawn tick ---------- */
+.box, .quests .qlist .box { position: relative; background: var(--bg); border: 2px solid var(--edge);
+  box-shadow: inset 2px 2px 0 var(--well); clip-path: var(--notch); }
+.checklist li.on .box, .quests .qlist li.done .box {
+  background: var(--good); border-color: var(--good-deep); color: transparent; font-size: 0;
+  box-shadow: inset 2px 2px 0 var(--bev-hi), inset -2px -2px 0 var(--bev-lo);
+}
+.checklist li.on .box::after, .quests .qlist li.done .box::after {
+  content: ''; position: absolute; left: 2px; top: 3px; width: 2px; height: 2px; background: transparent;
+  box-shadow: 12px 0 var(--tick), 10px 2px var(--tick), 12px 2px var(--tick), 0 4px var(--tick), 8px 4px var(--tick), 10px 4px var(--tick),
+    0 6px var(--tick), 2px 6px var(--tick), 6px 6px var(--tick), 8px 6px var(--tick), 2px 8px var(--tick), 4px 8px var(--tick), 6px 8px var(--tick), 4px 10px var(--tick);
+}
+.checklist li:active .box { transform: translateY(1px); }
+
+/* ---------- toast: a pixel speech bubble ---------- */
+.toast { background: var(--panel); color: var(--ink); padding: 9px 14px; border: none; width: max-content; max-width: calc(100vw - 40px); text-align: center; bottom: calc(108px + var(--safe-bot));
+  box-shadow: 0 -2px 0 var(--accent2), 0 2px 0 var(--accent2), -2px 0 0 var(--accent2), 2px 0 0 var(--accent2),
+    inset 0 2px 0 var(--hl), inset 0 -2px 0 var(--lo), 4px 6px 0 var(--drop);
+  animation: toastIn .24s steps(3); }
+.toast::after { content: ''; position: absolute; left: 18px; top: 100%; width: 3px; height: 3px; background: transparent;
+  box-shadow: 3px 0 var(--panel), 6px 0 var(--panel), 9px 0 var(--panel),
+    3px 3px var(--accent2), 6px 3px var(--panel), 9px 3px var(--panel), 12px 3px var(--accent2),
+    3px 6px var(--accent2), 6px 6px var(--panel), 9px 6px var(--accent2),
+    3px 9px var(--accent2), 6px 9px var(--accent2), 3px 12px var(--accent2); }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+/* ---------- celebration + badges ---------- */
+.celebrate { box-shadow: 3px 3px 0 var(--drop), inset 1px 1px 0 var(--hl), inset 0 -2px 0 var(--lo), inset 0 0 0 4px color-mix(in srgb, var(--accent2) 12%, transparent); }
+.badge.got { background: linear-gradient(180deg, color-mix(in srgb, var(--accent2) 9%, var(--panel)), var(--panel) 60%); }
+.preset { box-shadow: inset 1px 1px 0 var(--hl), inset 0 -2px 0 var(--lo); }
+.preset .sws { box-shadow: 0 0 0 2px var(--edge); }
+.preset.on { box-shadow: 0 0 0 3px var(--accent2), 4px 4px 0 3px var(--drop); }
+
+/* ---------- pixel scrollbar ---------- */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg); box-shadow: inset 2px 0 0 var(--edge); }
+::-webkit-scrollbar-thumb { background: var(--edge); border: 2px solid var(--bg); border-right-width: 0;
+  box-shadow: inset 2px 2px 0 var(--hl), inset -2px -2px 0 var(--lo); }
+::-webkit-scrollbar-thumb:active { background: var(--accent2); }
+::-webkit-scrollbar-corner { background: var(--bg); }
+@supports not selector(::-webkit-scrollbar) { html { scrollbar-color: var(--edge) var(--bg); } }
+
+/* ---------- calm / reduced motion: no press motion either ---------- */
+html.calm .btn:active, html.calm .icon-btn:active, html.calm .rcard:active, html.calm .fchip:active { transform: none; }
