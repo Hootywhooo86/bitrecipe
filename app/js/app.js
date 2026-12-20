@@ -18,6 +18,7 @@ import { familyRecipes, findFamilyRecipe, refreshBooks, createBook, joinBook, le
 import { recipeCard, plainStep } from './card.js';
 import { createVoice } from './voice.js';
 import { keyOf } from './grocery.js';
+import { pantryView, pantryClick, pantryHave, pantryFinishHtml, pantryUseUp, pantryBought } from './pantry.js';
 
 // ---------- storage ----------
 const KEY = 'bitrecipe.v1';
@@ -685,7 +686,7 @@ function fridgeData() {
     c.n++; if (i.item.length < c.name.length) c.name = i.item.toLowerCase();
     counts.set(k, c);
   }
-  const have = new Set(db.fridge.have);
+  const have = new Set([...db.fridge.have, ...pantryHave(db, counts.keys())]);
   const staple = (k) => db.fridge.staples && STAPLES.includes(k);
   const results = all.map((r) => {
     const need = [...new Map(r.ingredients.filter((i) => !i.loose).map((i) => [keyOf(i.item), i])).entries()].filter(([k]) => k && !staple(k));
@@ -703,9 +704,9 @@ function fridgeView() {
   <header class="top"><button class="icon-btn" data-back aria-label="Back">◀</button><div class="title">WHAT CAN I MAKE?</div></header>
   <main>
     <div class="panel">
-      <div class="h">🧊 TAP WHAT YOU HAVE · ${have.size}</div>
+      <div class="row" style="justify-content:space-between;margin-bottom:12px"><div class="h" style="margin:0">🧊 TAP WHAT YOU HAVE · ${have.size}</div><a class="pill" href="#/pantry">🥫 Pantry</a></div>
       <input class="field" id="fq" placeholder="Find an ingredient…" value="${esc(session.fq || '')}" style="margin-bottom:10px">
-      <div class="chips">${shown.map((c) => `<button class="tchip${have.has(c.key) ? ' on' : ''}" data-have-k="${esc(c.key)}">${esc(c.name)}</button>`).join('') || '<span class="small muted">No ingredients match.</span>'}</div>
+      <div class="chips">${shown.map((c) => `<button class="tchip${have.has(c.key) ? ' on' : ''}${have.has(c.key) && !db.fridge.have.includes(c.key) ? ' pan' : ''}" ${have.has(c.key) && !db.fridge.have.includes(c.key) ? 'data-go="#/pantry" title="In your pantry"' : `data-have-k="${esc(c.key)}"`}>${esc(c.name)}</button>`).join('') || '<span class="small muted">No ingredients match.</span>'}</div>
       <div class="row" style="margin-top:12px;justify-content:space-between">
         <label class="row small" style="gap:6px"><input type="checkbox" id="staples" ${db.fridge.staples ? 'checked' : ''}> I always have salt, pepper, oil & water</label>
         ${have.size ? '<button class="pill" id="fridgeClear">clear</button>' : ''}
@@ -1205,7 +1206,7 @@ function renderCook() {
   if (c.finished) {
     el.innerHTML = `<div class="stage win">${logoSvg({ size: 80 })}<div class="xp">QUEST<br>COMPLETE<br>+<span id="xpn">0</span> XP</div><p class="muted">${esc(r.title)} · cooked ${r.cooked}×${c.streak ? ` · 🔥 ${c.streak}-day streak` : ''}</p>
         ${r._shared ? '' : `<div class="rate"><span class="small muted">How was it?</span>${starsHtml(r.rating, 'rate')}</div>
-        <textarea class="field" id="cookNote" placeholder="Note for next time (e.g. less salt, 5 more minutes in the oven)">${esc(c.note || '')}</textarea>`}</div>
+        <textarea class="field" id="cookNote" placeholder="Note for next time (e.g. less salt, 5 more minutes in the oven)">${esc(c.note || '')}</textarea>`}${pantryFinishHtml(db, r, ctx.factor, c.pantryUsed)}</div>
       <button class="btn block" id="cookClose">${r._shared ? 'BACK TO RECIPE' : 'SAVE & BACK TO RECIPE'}</button>`;
     if (!c.celebrated) { c.celebrated = true; confetti(); }
     // count the XP up like an arcade score
@@ -1245,6 +1246,7 @@ function renderCook() {
     }
     if (t.dataset.rate) { c.note = document.getElementById('cookNote')?.value || ''; rateRecipe(r, +t.dataset.rate); return renderCook(); }
     if (t.dataset.swap) return openSwap(r, t.dataset.swap, renderCook);
+    if (t.id === 'pantryUse') { c.note = document.getElementById('cookNote')?.value || ''; c.pantryUsed = pantryUseUp(pctx, r, ctx.factor); return renderCook(); }
     if (t.id === 'voiceBtn') return toggleVoice().then(renderCook);
     if (t.id === 'readBtn') { db.prefs.readAloud = db.prefs.readAloud === false; save(); if (db.prefs.readAloud) getVoice().say(stepSpeech(r, r.steps[c.i])); else voice?.hush(); return renderCook(); }
     if (t.id === 'prev') { c.i = Math.max(0, c.i - 1); c.dir = 'back'; return renderCook(); }
@@ -1438,6 +1440,7 @@ function render() {
   else if (route === 'theme') html = themeView();
   else if (route === 'list') html = listView();
   else if (route === 'fridge') html = fridgeView();
+  else if (route === 'pantry') html = pantryView(pctx);
   else if (route === 'plan') html = planView();
   else if (route === 'ai') { html = aiView(); refreshEngines(); }
   else if (route === 'f' && findFamilyRecipe(db, arg)) html = recipeView(findFamilyRecipe(db, arg));
@@ -1503,6 +1506,7 @@ $app.addEventListener('click', async (e) => {
   const [route, arg] = location.hash.replace(/^#\/?/, '').split('/');
   const r = route === 'r' ? byId(arg) : route === 'f' ? findFamilyRecipe(db, arg) : null;
 
+  if (route === 'pantry' && await pantryClick(t, d, pctx)) return;
   if ('back' in d) return history.length > 1 ? history.back() : go('#/');
   if (d.go) return go(d.go);
   if (d.open) return go(d.open.startsWith('f:') ? '#/f/' + d.open.slice(2) : '#/r/' + d.open);
@@ -1594,7 +1598,7 @@ $app.addEventListener('click', async (e) => {
     if (d.haveK) { const h = new Set(db.fridge.have); h.has(d.haveK) ? h.delete(d.haveK) : h.add(d.haveK); db.fridge.have = [...h]; save(); return rerender(); }
     if (t.id === 'fridgeClear') { db.fridge.have = []; save(); return rerender(); }
     if (d.cartmissing) {
-      const rr = byId(d.cartmissing); const h = new Set(db.fridge.have);
+      const rr = byId(d.cartmissing); const h = new Set([...db.fridge.have, ...pantryHave(db, rr.ingredients.map((i) => keyOf(i.item)))]);
       addToList(rr, rr.ingredients.filter((i) => h.has(keyOf(i.item)) || (db.fridge.staples && STAPLES.includes(keyOf(i.item)))).map((i) => i.id));
       save(); return rerender();
     }
@@ -1727,7 +1731,7 @@ $app.addEventListener('click', async (e) => {
   // grocery list
   if (route === 'list') {
     const g = db.grocery;
-    if (d.gcheck) { g.checked[d.gcheck] = !g.checked[d.gcheck]; touchList(); return rerender(); }
+    if (d.gcheck) { g.checked[d.gcheck] = !g.checked[d.gcheck]; touchList(); if (g.checked[d.gcheck]) pantryBought(pctx, d.gcheck); return rerender(); }
     if (d.unlist) { g.entries = g.entries.filter((x) => x.rid !== d.unlist); touchList(); return rerender(); }
     if (d.unmanual) { g.manual = g.manual.filter((x) => x.id !== d.unmanual); touchList(); return rerender(); }
     if (d.pantry) { db.prefs.pantry = [...pantrySet(), d.pantry]; save(); toast('🏠 Skipped from now on'); return rerender(); }
@@ -1912,6 +1916,7 @@ const pantrySet = () => new Set((db.prefs.pantry || DEFAULT_PANTRY).map(keyOf));
 // recipes the list can use: yours, plus copies that came with a shared list
 const listPool = () => { const snap = Object.values(db.grocery.snap || {}).filter((x) => !db.recipes.some((r) => r.id === x.id)); return [...db.recipes, ...snap]; };
 const listRecipe = (rid) => db.recipes.find((r) => r.id === rid) || db.grocery.snap?.[rid] || null;
+const pctx = { db, save, toast, rerender, go, touchList }; // what pantry.js may touch
 let listPushT;
 function touchList() {
   const g = db.grocery;
