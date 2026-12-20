@@ -18,6 +18,7 @@ import { familyRecipes, findFamilyRecipe, refreshBooks, createBook, joinBook, le
 import { recipeCard, plainStep } from './card.js';
 import { createVoice } from './voice.js';
 import { keyOf } from './grocery.js';
+import { initTogether, togetherView, togetherClick, togetherBanner, togetherButton } from './together.js';
 
 // ---------- storage ----------
 const KEY = 'bitrecipe.v1';
@@ -248,6 +249,7 @@ function libraryView() {
   </header>
   <main>
     ${session.update ? `<div class="flag good updbar"><b>v${esc(session.update.version)} is out!</b> <button class="btn good" data-update>⬇ UPDATE</button></div>` : ''}
+    ${togetherBanner()}
     ${levelBar()}
     ${questPanel()}
     <div class="panel">
@@ -545,6 +547,7 @@ function recipeView(r) {
       <button class="btn ghost grow" id="shareCard">📤 SHARE CARD</button>
       <button class="btn ghost grow" id="aiTweak">✨ AI TWEAK</button>
       ${shared ? '<button class="btn good grow" id="saveShared">⬇ SAVE TO MY COOKBOOK</button>' : signedIn() && books.length ? '<button class="btn ghost grow" id="toFamily">👪 SHARE TO FAMILY</button>' : ''}
+      ${togetherButton()}
     </div>
     ${session.planPick === r.id ? `<div class="panel"><div class="h">📅 COOK IT ON…</div><div class="chips">${nextDays(7).map((dd) => `<button class="tchip${(db.plan?.days?.[dd.key] || []).includes(r.id) ? ' on' : ''}" data-planday="${dd.key}">${esc(dd.label)}</button>`).join('')}</div></div>` : ''}
     ${shared ? '' : `<div class="row">
@@ -1442,6 +1445,7 @@ function render() {
   else if (route === 'ai') { html = aiView(); refreshEngines(); }
   else if (route === 'f' && findFamilyRecipe(db, arg)) html = recipeView(findFamilyRecipe(db, arg));
   else if (route === 'badges') html = badgesView();
+  else if (route === 'together') html = togetherView();
   else if (route === 'settings') { html = settingsView(); if (!session.alerts) refreshAlerts(); }
   else if (route === 'r' && byId(arg)) { html = recipeView(byId(arg)); if (db.prefs.lastRecipe !== arg) { db.prefs.lastRecipe = arg; store(); } }
   else if (route === 'edit' && byId(arg)) {
@@ -1502,6 +1506,7 @@ $app.addEventListener('click', async (e) => {
   const d = t.dataset;
   const [route, arg] = location.hash.replace(/^#\/?/, '').split('/');
   const r = route === 'r' ? byId(arg) : route === 'f' ? findFamilyRecipe(db, arg) : null;
+  if (d.tg) return togetherClick(t, r);
 
   if ('back' in d) return history.length > 1 ? history.back() : go('#/');
   if (d.go) return go(d.go);
@@ -2036,4 +2041,5 @@ if (Date.now() - (db.prefs.updateChecked || 0) > 6 * 3600000) setTimeout(() => c
 // make pixel photos for any recipe that has an image but no photo yet
 setTimeout(() => db.recipes.filter((r) => r.image && !r.photoFailed && (!r.photo || r.photoV !== PHOTO_VERSION)).slice(0, 8).forEach(ensurePhoto), 3000);
 
+initTogether({ db, save, toast, go, rerender, esc, award, celebrate, renderText, laneName, ctxFor, startTimer });
 render();

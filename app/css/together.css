@@ -1,0 +1,95 @@
+/* COOK TOGETHER (#/together, home banner). Theme tokens only; steps() motion, off under html.calm. */
+
+.tg .tg-hero p { line-height: 1.5; }
+
+/* live sessions (lobby + home banner) */
+.tg-live, .tg-banner { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px; margin-top: 8px;
+  background: var(--bg); color: var(--ink); border: 2px solid var(--edge); box-shadow: 3px 3px 0 #0006; font-size: 15px; line-height: 1.35; }
+.tg-live:active, .tg-banner:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #0006; }
+.tg-live .tg-code { font-size: 15px; color: var(--accent2); border: 2px dashed var(--edge); padding: 2px 6px; }
+.tg-live .tg-join, .tg-banner .px { font-size: 14px; color: var(--accent); white-space: nowrap; }
+.tg-banner { margin: 0 0 14px; border-color: var(--good); border-left-width: 6px;
+  background: color-mix(in srgb, var(--good) 12%, var(--panel)); }
+.tg-banner.on { border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 12%, var(--panel)); }
+.tg-banner.on .px { color: var(--accent2); }
+.tg-live-dot { width: 10px; height: 10px; flex: none; background: var(--good); box-shadow: 0 0 0 2px color-mix(in srgb, var(--good) 35%, transparent);
+  animation: tgBlink 1.2s steps(2, jump-none) infinite; }
+@keyframes tgBlink { 50% { opacity: .25; } }
+.tg-codein { text-transform: uppercase; letter-spacing: 4px; font-size: 20px; text-align: center; max-width: 160px; }
+
+/* session header */
+.tg-title { font-family: var(--px); font-size: 19px; line-height: 1.4; display: block; }
+.tg-codebox { display: flex; flex-direction: column; align-items: center; padding: 4px 10px; border: 2px dashed var(--accent2); background: var(--bg); }
+.tg-codebox b { font-size: 24px; letter-spacing: 3px; color: var(--accent2); line-height: 1.1; }
+.tg-codebox .small { font-family: var(--px); font-size: 11px; }
+.tg-people { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tg-person { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 3px 8px 3px 3px; border: 2px solid var(--edge); background: var(--bg); }
+.tg-person i { font-style: normal; font-family: var(--px); width: 20px; height: 20px; display: grid; place-items: center; font-size: 13px;
+  background: var(--accent2); color: var(--on-accent2); box-shadow: inset -2px -2px 0 color-mix(in srgb, var(--accent2) 60%, black), inset 2px 2px 0 color-mix(in srgb, var(--accent2) 55%, white); }
+.tg-person.me i { background: var(--accent); color: var(--on-accent); box-shadow: inset -2px -2px 0 var(--accent-deep), inset 2px 2px 0 var(--hi); }
+
+/* claim buttons */
+.tg-claims { display: grid; gap: 8px; }
+.tg-claim { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; font-size: 15px;
+  background: var(--bg); color: var(--ink); border: 2px solid var(--lc, var(--edge)); box-shadow: 0 3px 0 color-mix(in srgb, var(--lc, var(--edge)) 55%, black); }
+.tg-claim:active { transform: translateY(3px); box-shadow: none; }
+.tg-claim.on { background: color-mix(in srgb, var(--lc) 18%, var(--panel)); }
+.tg-claim.taken { border-style: dashed; box-shadow: none; color: var(--muted); }
+.tg-claim .tg-plus { font-size: 22px; color: var(--lc); line-height: 1; }
+
+/* my steps */
+.tg-mehead { margin-bottom: 8px; }
+.tg-count { font-size: 18px; color: var(--accent2); }
+.tg-bar { flex: none; margin-bottom: 12px; }
+.tg-step { position: relative; border: 2px solid var(--edge); border-left: 6px solid var(--lc, var(--edge)); background: var(--bg); padding: 10px 12px; margin-bottom: 10px; }
+.tg-step .thead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.tg-step p { font-size: 16px; line-height: 1.5; }
+.tg-step.now { background: var(--panel); box-shadow: 3px 3px 0 #0007; border-color: var(--lc); border-left-width: 6px; animation: tgIn .3s steps(3); }
+.tg-step.now p { font-size: 18px; }
+.tg-step.next { opacity: .55; }
+.tg-step.next p { font-size: 14px; }
+.tg-step.off { border-style: dashed; border-left-style: solid; }
+.tg-step.blocked { border-color: var(--muted); border-style: dashed; border-left: 6px solid var(--lc); }
+.tg-step.done { display: flex; align-items: center; gap: 8px; padding: 6px 8px; opacity: .7; margin-bottom: 6px; border-left-width: 6px; }
+.tg-step.done .tg-done-txt { font-size: 13px; text-decoration: line-through; text-decoration-color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tg-step.done .tg-by { font-family: var(--px); font-size: 12px; color: var(--good); white-space: nowrap; }
+.tg-undo { background: none; border: 2px solid var(--edge); color: var(--muted); width: 28px; height: 28px; display: grid; place-items: center; font-size: 14px; flex: none; }
+.tg-acts { margin-top: 12px; }
+.tg-acts .btn:disabled { opacity: .4; box-shadow: none; }
+@keyframes tgIn { from { transform: translateX(-6px); opacity: .4; } }
+
+/* waiting for another track */
+.tg-wait { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px; font-size: 14px; border: 2px dashed var(--accent2);
+  background: color-mix(in srgb, var(--accent2) 10%, var(--bg)); }
+.tg-hour { width: 12px; height: 16px; flex: none; background:
+  linear-gradient(var(--accent2) 0 2px, transparent 2px calc(100% - 2px), var(--accent2) calc(100% - 2px)),
+  linear-gradient(135deg, transparent 45%, var(--accent2) 45% 55%, transparent 55%),
+  linear-gradient(45deg, transparent 45%, var(--accent2) 45% 55%, transparent 55%);
+  animation: tgFlip 1.6s steps(2, jump-none) infinite; }
+@keyframes tgFlip { 50% { transform: rotate(180deg); } }
+.tg-mydone { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 2px dashed var(--good); text-align: center; }
+.tg-mydone b { color: var(--good); font-size: 17px; }
+
+/* the others' rails */
+.tg-rail { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 2px dashed var(--edge); }
+.tg-rail:first-of-type { border-top: none; }
+.tg-rinfo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tg-who { font-size: 14px; }
+.tg-dots { display: flex; gap: 3px; }
+.tg-dots i { width: 14px; height: 8px; background: var(--bg); border: 2px solid var(--lc); }
+.tg-dots i.on { background: var(--lc); }
+.tg-dots i.cur { background: color-mix(in srgb, var(--lc) 45%, var(--bg)); animation: tgBlink 1s steps(2, jump-none) infinite; }
+.tg-rail.fin .tg-who b { color: var(--good); }
+.tg-take { padding: 8px 12px; font-size: 13px; }
+.tg-tm { align-self: flex-start; font-family: var(--px); font-weight: 400; }
+.tg-tm b { font-weight: 400; min-width: 3.2ch; }
+
+/* finished */
+.tg-win { text-align: center; }
+.tg-trophy { font-family: var(--px); font-size: 64px; line-height: 1; color: var(--accent2); text-shadow: 3px 3px 0 var(--accent2-deep), -2px -2px 0 color-mix(in srgb, var(--accent2) 55%, white);
+  animation: tgBob 1.2s steps(2, jump-none) infinite; }
+@keyframes tgBob { 50% { transform: translateY(-4px); } }
+.tg-wint { font-size: 26px; color: var(--accent); margin: 8px 0; }
+.tg-crew { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 10px 0; }
+
+html.calm .tg-live-dot, html.calm .tg-hour, html.calm .tg-dots i.cur, html.calm .tg-trophy, html.calm .tg-step.now { animation: none !important; }
