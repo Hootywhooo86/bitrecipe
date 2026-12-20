@@ -18,6 +18,7 @@ import { familyRecipes, findFamilyRecipe, refreshBooks, createBook, joinBook, le
 import { recipeCard, plainStep } from './card.js';
 import { createVoice } from './voice.js';
 import { keyOf } from './grocery.js';
+import * as sfx from './sfx.js';
 
 // ---------- storage ----------
 const KEY = 'bitrecipe.v1';
@@ -114,6 +115,7 @@ function award(xp, why) {
   db.xp = (db.xp || 0) + xp;
   const after = levelOf(db.xp);
   if (xp) emit('xp.earned', { xp, why });
+  if (xp) { sfx.floatXP(xp); if (after.level <= before) sfx.play('coin'); }
   if (after.level > before) { celebrate('LEVEL UP!', `LV ${after.level} · ${after.title}`, true); emit('level.up', { level: after.level, title: after.title }); }
   badgeCheck();
   save();
@@ -149,6 +151,7 @@ function showCelebration() {
   if (!c) return;
   const el = document.createElement('div');
   el.className = `celebrate${c.big ? ' big' : ''}`;
+  sfx.celebrate(c.head, c.big);
   el.innerHTML = `${trophy(c.big ? 64 : 28)}<div><b class="px">${esc(c.head)}</b><span>${esc(c.body)}</span></div>`;
   document.body.append(el);
   if (c.big) confetti();
@@ -629,6 +632,8 @@ function settingsView() {
       <button class="btn ghost block" data-go="#/theme">🎨 COLOURS & THEMES</button>
       <div class="setrow" style="margin-top:10px"><div class="grow"><b>Animations</b><span class="small muted">Steam, bubbling timers, confetti and wipes.</span></div>
         <div class="seg-ctl" style="width:150px"><button data-motion="1" class="${db.prefs.motion !== false ? 'on' : ''}">ON</button><button data-motion="0" class="${db.prefs.motion === false ? 'on' : ''}">CALM</button></div></div>
+      <div class="setrow" style="margin-top:10px"><div class="grow"><b>Sounds & haptics</b><span class="small muted">Chiptune blips, fanfares and little buzzes.</span></div>
+        <div class="seg-ctl" style="width:150px"><button data-sound="1" class="${db.prefs.sound !== false ? 'on' : ''}">ON</button><button data-sound="0" class="${db.prefs.sound === false ? 'on' : ''}">OFF</button></div></div>
     </div>
     <div class="panel">
       <div class="h">💾 BACKUP</div>
@@ -1247,11 +1252,12 @@ function renderCook() {
     if (t.dataset.swap) return openSwap(r, t.dataset.swap, renderCook);
     if (t.id === 'voiceBtn') return toggleVoice().then(renderCook);
     if (t.id === 'readBtn') { db.prefs.readAloud = db.prefs.readAloud === false; save(); if (db.prefs.readAloud) getVoice().say(stepSpeech(r, r.steps[c.i])); else voice?.hush(); return renderCook(); }
-    if (t.id === 'prev') { c.i = Math.max(0, c.i - 1); c.dir = 'back'; return renderCook(); }
+    if (t.id === 'prev') { c.i = Math.max(0, c.i - 1); c.dir = 'back'; sfx.play('whoosh'); return renderCook(); }
     if (t.dataset.timer) return startTimer(r, t.dataset.timer);
     if (t.id === 'next') {
       ctx.done.add(r.steps[c.i].id);
-      if (c.i < r.steps.length - 1) { c.i++; c.dir = 'fwd'; return renderCook(); }
+      if (c.i < r.steps.length - 1) { c.i++; c.dir = 'fwd'; sfx.play('tick'); return renderCook(); }
+      sfx.play('quest');
       r.cooked = (r.cooked || 0) + 1;
       if (r.lanes.length >= 3) db.stats.threeTrack = (db.stats.threeTrack || 0) + 1;
       setTimeout(() => award(XP.cook, 'cooked'), 1400);
@@ -1314,9 +1320,10 @@ async function ensureAlerts() {
 async function startTimer(r, stepId) {
   const s = r.steps.find((x) => x.id === stepId);
   if (!s?.timer) return;
-  if (timers.some((t) => t.step === stepId && t.end > Date.now() && !t.dismissed)) return toast('That timer is already running');
+  if (timers.some((t) => t.step === stepId && t.end > Date.now() && !t.dismissed)) return sfx.play('error'), toast('That timer is already running');
   const t = { id: Math.random().toString(36).slice(2), nid: Math.floor(Math.random() * 2e9), recipe: r.id, title: r.title, step: stepId, label: s.timer.label, start: Date.now(), end: Date.now() + s.timer.min * 60000, rang: false };
   timers.push(t);
+  sfx.play('timerStart');
   db.stats.timers = (db.stats.timers || 0) + 1;
   badgeCheck();
   if (r.id !== 'test') track('timer');
@@ -1465,7 +1472,7 @@ window.addEventListener('hashchange', () => {
   const y = window.scrollY;
   render();
   if (keepScroll) window.scrollTo(0, y);
-  else { document.body.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => document.body.classList.remove('enter'), 900); }
+  else { sfx.play('whoosh'); document.body.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => document.body.classList.remove('enter'), 900); }
 });
 
 function rerender() { const y = window.scrollY; document.body.classList.remove("enter"); render(); window.scrollTo(0, y); }
@@ -1653,8 +1660,8 @@ $app.addEventListener('click', async (e) => {
     if (d.sys) { db.prefs.system = d.sys; save(); return rerender(); }
     if (d.view) { db.prefs.view = d.view; save(); return rerender(); }
     if (d.timer) return startTimer(r, d.timer);
-    if (d.have) { const h = (session.have[r.id] ||= new Set()); h.has(d.have) ? h.delete(d.have) : h.add(d.have); return rerender(); }
-    if (d.step && !e.target.closest('a')) { const s = ctxFor(r).done; s.has(d.step) ? s.delete(d.step) : s.add(d.step); return rerender(); }
+    if (d.have) { const h = (session.have[r.id] ||= new Set()); h.has(d.have) ? h.delete(d.have) : h.add(d.have); sfx.play(h.has(d.have) ? 'tick' : 'untick'); return rerender(); }
+    if (d.step && !e.target.closest('a')) { const s = ctxFor(r).done; s.has(d.step) ? s.delete(d.step) : s.add(d.step); sfx.play(s.has(d.step) ? 'tick' : 'untick'); return rerender(); }
     if (t.id === 'cook') return openCook(r);
     if (d.rstar) { rateRecipe(r, +d.rstar); return rerender(); }
     if (d.swap) return openSwap(r, d.swap, rerender);
@@ -1727,7 +1734,7 @@ $app.addEventListener('click', async (e) => {
   // grocery list
   if (route === 'list') {
     const g = db.grocery;
-    if (d.gcheck) { g.checked[d.gcheck] = !g.checked[d.gcheck]; touchList(); return rerender(); }
+    if (d.gcheck) { g.checked[d.gcheck] = !g.checked[d.gcheck]; sfx.play(g.checked[d.gcheck] ? 'tick' : 'untick'); touchList(); return rerender(); }
     if (d.unlist) { g.entries = g.entries.filter((x) => x.rid !== d.unlist); touchList(); return rerender(); }
     if (d.unmanual) { g.manual = g.manual.filter((x) => x.id !== d.unmanual); touchList(); return rerender(); }
     if (d.pantry) { db.prefs.pantry = [...pantrySet(), d.pantry]; save(); toast('🏠 Skipped from now on'); return rerender(); }
@@ -1828,6 +1835,7 @@ $app.addEventListener('click', async (e) => {
   }
   if (t.id === 'backup') return saveBackup();
   if (d.motion) { db.prefs.motion = d.motion === '1'; save(); setMotion(); return rerender(); }
+  if (d.sound) { db.prefs.sound = d.sound === '1'; save(); sfx.setEnabled(db.prefs.sound); sfx.play('coin'); return rerender(); }
 
   // theme screen
   if (d.preset) { db.theme = { preset: d.preset, custom: null }; paint(theme()); save(); return rerender(); }
@@ -2016,6 +2024,9 @@ function setMotion() {
   document.documentElement.classList.toggle('calm', calm);
 }
 setMotion();
+sfx.setEnabled(db.prefs.sound !== false);
+// a gentle blip on buttons; specific sounds (tick, timer, whoosh...) replace it
+document.addEventListener('click', (e) => { if (e.target.closest?.('.btn, .icon-btn, .seg-ctl button, .tchip, .pill[data-swap], [data-rstar], [data-rate]')) sfx.play('tap'); }, true);
 
 // Check followed Pinterest boards on launch and when coming back to the app.
 document.addEventListener('visibilitychange', () => {

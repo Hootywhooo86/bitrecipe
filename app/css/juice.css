@@ -1,0 +1,40 @@
+/* Game feel: pixel screen dissolve and +XP floaters. All stepped, all off in calm mode. */
+
+/* Screen change: two interleaved checkerboards of background colour cover the
+   new screen, then drop out one after the other (a 2-frame pixel dissolve). */
+body.enter::before, body.enter::after {
+  content: ''; position: fixed; inset: 0; z-index: 85; pointer-events: none;
+  --cell: 8px;
+  background-size: calc(var(--cell) * 2) calc(var(--cell) * 2);
+  animation: juiceDissolve .26s steps(1, end) forwards;
+}
+body.enter::before {
+  background-image: conic-gradient(var(--bg) 0 25%, transparent 0 50%, var(--bg) 0 75%, transparent 0);
+  animation-duration: .13s;
+}
+body.enter::after {
+  background-image: conic-gradient(transparent 0 25%, var(--bg) 0 50%, transparent 0 75%, var(--bg) 0);
+  animation-duration: .26s;
+}
+@keyframes juiceDissolve { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+/* the header bar blinks in a frame later, like a sprite reload */
+body.enter .top { animation: juiceBlink .2s steps(2) backwards; }
+@keyframes juiceBlink { 0% { opacity: 0; } 50% { opacity: .5; } }
+
+/* +XP floater */
+.xpfloat {
+  position: fixed; left: 50%; bottom: calc(120px + var(--safe-bot, 0px)); z-index: 95; pointer-events: none;
+  transform: translateX(-50%); font-size: 16px; color: var(--accent2); white-space: nowrap;
+  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 3px 3px 0 #000;
+  animation: juiceFloat 1.2s steps(8) forwards;
+}
+@keyframes juiceFloat {
+  0% { opacity: 0; transform: translate(-50%, 8px); }
+  15% { opacity: 1; transform: translate(-50%, 0); }
+  75% { opacity: 1; transform: translate(-50%, -48px); }
+  100% { opacity: 0; transform: translate(-50%, -64px); }
+}
+
+html.calm body.enter::before, html.calm body.enter::after { content: none; display: none; }
+html.calm .xpfloat { display: none; }
