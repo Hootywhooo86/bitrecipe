@@ -19,13 +19,13 @@ export const MORE = [
   { group: 'you', icon: '👪', label: 'FAMILY COOKBOOK & ACCOUNT', desc: 'Sign in, sync and share recipes with family.', go: '#/settings' },
   { group: 'you', icon: '⚙', label: 'SETTINGS', desc: 'Sounds, animations, Pinterest, backups.', go: '#/settings' },
   // ---- placeholders: other teams' screens. Remove `soon` when the route exists. ----
-  { group: 'soon', icon: '🥫', label: 'PANTRY', desc: 'Track what you have, use it up first.', go: '#/pantry', soon: true },
-  { group: 'soon', icon: '📚', label: 'COLLECTIONS', desc: 'Group recipes into your own cookbooks.', go: '#/collections', soon: true },
-  { group: 'soon', icon: '🤝', label: 'COOK TOGETHER', desc: 'Split a recipe’s tracks between cooks.', go: '#/together', soon: true },
-  { group: 'soon', icon: '🍱', label: 'LEFTOVERS & MEAL PREP', desc: 'Batch cook and plan what’s left.', go: '#/prep', soon: true },
+  { group: 'kitchen', icon: '🥫', label: 'PANTRY', desc: 'Track what you have, use it up first.', go: '#/pantry' },
+  { group: 'share', icon: '📚', label: 'COLLECTIONS', desc: 'Your own cookbooks, shareable and printable.', go: '#/collections' },
+  { group: 'share', icon: '🤝', label: 'COOK TOGETHER', desc: 'Split a recipe’s tracks between family cooks.', go: '#/together' },
+  { group: 'kitchen', icon: '🍱', label: 'LEFTOVERS & MEAL PREP', desc: 'Batch cook and plan what’s left.', go: '#/prep' },
 ];
 
-const GROUPS = { cook: '▶ COOK', you: '▶ YOU', soon: '▶ COMING SOON' };
+const GROUPS = { cook: '▶ COOK', kitchen: '▶ KITCHEN', share: '▶ SHARE & FAMILY', you: '▶ YOU', soon: '▶ COMING SOON' };
 
 // 11x11 pixel icons. X = tab colour, S = its shade, L = shine.
 const ICONS = {
@@ -132,7 +132,7 @@ export function tabBar(hash = location.hash, count = 0) {
 
 /** The More screen: every feature, one line each. */
 export function moreView() {
-  const groups = [...new Set(MORE.map((m) => m.group || 'soon'))];
+  const groups = [...new Set([...Object.keys(GROUPS), ...MORE.map((m) => m.group || 'soon')])].filter((g) => MORE.some((m) => (m.group || 'soon') === g));
   const row = (m) => {
     const attrs = m.soon ? 'disabled aria-disabled="true"' : m.id ? `id="${esc(m.id)}"` : `data-go="${esc(m.go)}"`;
     return `<button class="morerow${m.soon ? ' soon' : ''}" ${attrs}><span class="moreico" aria-hidden="true">${m.icon}</span>

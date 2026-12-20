@@ -252,8 +252,6 @@ function libraryView() {
   <header class="top">
     <div class="brand">${logoSvg({ size: 36 })}<span class="word">bit<i>recipe</i></span></div>
     ${session.syncing ? '<span class="pill sync">⟳ PINTEREST</span>' : ''}
-    <button class="icon-btn" data-go="#/plan" aria-label="Meal plan">${ico('calendar', 24)}</button>
-    <button class="icon-btn cartbtn" data-go="#/list" aria-label="Grocery list">${ico('cart', 24)}${db.grocery.entries.length + db.grocery.manual.length ? `<i>${db.grocery.entries.length + db.grocery.manual.length}</i>` : ''}</button>
     <button class="icon-btn" data-go="#/settings" aria-label="Settings">${ico('gear', 24)}</button>
   </header>
   <main>
