@@ -18,6 +18,7 @@ import { familyRecipes, findFamilyRecipe, refreshBooks, createBook, joinBook, le
 import { recipeCard, plainStep } from './card.js';
 import { createVoice } from './voice.js';
 import { keyOf } from './grocery.js';
+import { prepView, prepClick, cookLeftoverPanel, cookLeftoverClick } from './prep.js';
 
 // ---------- storage ----------
 const KEY = 'bitrecipe.v1';
@@ -1205,7 +1206,7 @@ function renderCook() {
   if (c.finished) {
     el.innerHTML = `<div class="stage win">${logoSvg({ size: 80 })}<div class="xp">QUEST<br>COMPLETE<br>+<span id="xpn">0</span> XP</div><p class="muted">${esc(r.title)} · cooked ${r.cooked}×${c.streak ? ` · 🔥 ${c.streak}-day streak` : ''}</p>
         ${r._shared ? '' : `<div class="rate"><span class="small muted">How was it?</span>${starsHtml(r.rating, 'rate')}</div>
-        <textarea class="field" id="cookNote" placeholder="Note for next time (e.g. less salt, 5 more minutes in the oven)">${esc(c.note || '')}</textarea>`}</div>
+        <textarea class="field" id="cookNote" placeholder="Note for next time (e.g. less salt, 5 more minutes in the oven)">${esc(c.note || '')}</textarea>`}${cookLeftoverPanel(r, ctx.servings, P)}</div>
       <button class="btn block" id="cookClose">${r._shared ? 'BACK TO RECIPE' : 'SAVE & BACK TO RECIPE'}</button>`;
     if (!c.celebrated) { c.celebrated = true; confetti(); }
     // count the XP up like an arcade score
@@ -1243,6 +1244,7 @@ function renderCook() {
       if (note && !r._shared) addNote(r, note);
       return closeCook(), render();
     }
+    if (t.dataset.lo) { c.note = document.getElementById('cookNote')?.value || c.note; cookLeftoverClick(t, r, ctx.servings, P); return renderCook(); }
     if (t.dataset.rate) { c.note = document.getElementById('cookNote')?.value || ''; rateRecipe(r, +t.dataset.rate); return renderCook(); }
     if (t.dataset.swap) return openSwap(r, t.dataset.swap, renderCook);
     if (t.id === 'voiceBtn') return toggleVoice().then(renderCook);
@@ -1430,6 +1432,7 @@ if (BitNative) {
 }
 
 // ---------- router + events ----------
+const P = { db, session, save, rerender, toast, go, byId, runAI, addToList, planDays, signedIn, track }; // helpers for prep.js
 function render() {
   const [route, arg] = location.hash.replace(/^#\/?/, '').split('/');
   let html = '';
@@ -1439,6 +1442,7 @@ function render() {
   else if (route === 'list') html = listView();
   else if (route === 'fridge') html = fridgeView();
   else if (route === 'plan') html = planView();
+  else if (route === 'prep') html = prepView(P);
   else if (route === 'ai') { html = aiView(); refreshEngines(); }
   else if (route === 'f' && findFamilyRecipe(db, arg)) html = recipeView(findFamilyRecipe(db, arg));
   else if (route === 'badges') html = badgesView();
@@ -1507,6 +1511,7 @@ $app.addEventListener('click', async (e) => {
   if (d.go) return go(d.go);
   if (d.open) return go(d.open.startsWith('f:') ? '#/f/' + d.open.slice(2) : '#/r/' + d.open);
   if (d.filter) { session.filter = d.filter; return rerender(); }
+  if (prepClick(t, P)) return;
   if (t.id === 'writeNew') return startWriting();
   if (route === 'ai') {
     db.ai ||= { engine: 'gemini', diet: '', servings: 4, time: '', useFridge: false };
