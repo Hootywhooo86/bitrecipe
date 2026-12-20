@@ -1,0 +1,78 @@
+/* LEFTOVERS & MEAL PREP (#/prep). Theme variables only; motion uses steps(). */
+
+.prep-tabs { margin-bottom: 18px; box-shadow: 3px 3px 0 #0007; }
+.prep-tabs button { font-size: 14px; padding: 12px 6px; }
+.prep-tabs button i { font-style: normal; display: inline-block; min-width: 20px; padding: 0 4px; margin-left: 4px; background: var(--edge); color: var(--ink); }
+.prep-tabs button.on i { background: var(--on-accent2); color: var(--accent2); }
+.prep-tabs button i.hot { background: var(--accent); color: var(--on-accent); animation: lo-blink 1s steps(2) infinite; }
+
+/* a leftover tub card: status colour runs down the left edge like a health bar */
+.lo-card { --st: var(--good); position: relative; background: var(--panel); border: 2px solid var(--edge); border-left: 8px solid var(--st);
+  box-shadow: 3px 3px 0 #0007; padding: 12px 12px 12px 12px; margin-bottom: 14px; }
+.lo-card::before { content: ''; position: absolute; left: -8px; top: 0; bottom: 0; width: 8px;
+  background: repeating-linear-gradient(180deg, transparent 0 6px, color-mix(in srgb, var(--st) 55%, black) 6px 8px); }
+.lo-card.ok { --st: var(--good); }
+.lo-card.soon { --st: var(--accent2); }
+.lo-card.today { --st: var(--accent); }
+.lo-card.past { --st: var(--accent-deep); }
+.lo-card.past { background: repeating-linear-gradient(135deg, var(--panel) 0 10px, color-mix(in srgb, var(--accent) 10%, var(--panel)) 10px 20px); }
+.lo-card.frozen, .lo-card.ice { --st: var(--lane1); }
+.lo-card.frozen { background: linear-gradient(180deg, color-mix(in srgb, var(--lane1) 10%, var(--panel)), var(--panel) 60%); }
+.lo-card.frozen.soon { --st: var(--accent2); }
+.lo-card.frozen.past { --st: var(--accent-deep); }
+
+.lo-top { display: flex; gap: 12px; align-items: center; }
+.lo-top .tub { flex: none; filter: drop-shadow(2px 2px 0 #0008); }
+.lo-name { font-size: 15px; line-height: 1.35; }
+.lo-name b { font-family: var(--px); font-size: 17px; font-weight: 400; color: var(--st); }
+.lo-x { flex: none; width: 30px; height: 30px; border: 2px solid var(--edge); background: var(--bg); color: var(--muted); font-size: 13px; }
+
+.lo-chiprow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 10px; }
+.lo-chip { font-family: var(--px); font-size: 14px; letter-spacing: .5px; padding: 3px 8px; line-height: 1.4; border: 2px solid color-mix(in srgb, var(--st) 55%, black);
+  background: var(--st); color: var(--bg); box-shadow: 2px 2px 0 #0008; }
+.lo-chip.today { color: var(--on-accent); animation: lo-blink 1s steps(2) infinite; }
+.lo-chip.past { color: var(--on-accent); background: repeating-linear-gradient(135deg, var(--accent) 0 6px, var(--accent-deep) 6px 12px); }
+.lo-chip.ice { color: var(--bg); }
+
+.lo-acts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.lo-acts .btn { font-size: 13px; padding: 10px 4px; white-space: nowrap; }
+
+.lo-add summary { cursor: pointer; font-size: 15px; color: var(--accent2); list-style: none; }
+.lo-add summary::-webkit-details-marker { display: none; }
+
+/* +/− stepper (prep screen and the cook-mode finish) */
+.stepper { display: inline-flex; align-items: stretch; border: 2px solid var(--edge); background: var(--bg); box-shadow: 0 3px 0 #0006; }
+.stepper button { width: 38px; height: 38px; border: none; background: var(--panel); color: var(--ink); font-family: var(--px); font-size: 20px; }
+.stepper button:active { background: var(--accent2); color: var(--on-accent2); }
+.stepper b { min-width: 38px; display: grid; place-items: center; font-family: var(--px); font-weight: 400; font-size: 18px; color: var(--accent2); border-inline: 2px solid var(--edge); }
+
+/* batch prep */
+.bp-list { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.bp-row { display: flex; align-items: center; gap: 10px; padding: 10px; background: var(--bg); border: 2px solid var(--edge); }
+.bp-row b { font-weight: 600; }
+.bp-set { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bp-set label.lbl { margin: 0; }
+.bp-week { display: flex; flex-direction: column; gap: 6px; }
+.bp-day { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-top: 2px dashed var(--edge); }
+.bp-day > b { flex: none; width: 52px; font-size: 14px; font-weight: 400; color: var(--accent2); line-height: 26px; }
+.bp-day .grow { display: flex; flex-wrap: wrap; gap: 6px; }
+.bp-slot { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 2px 8px 2px 2px; border: 2px solid var(--lc); background: color-mix(in srgb, var(--lc) 14%, var(--bg)); }
+.bp-slot i { font-style: normal; font-family: var(--px); font-size: 12px; background: var(--lc); color: var(--bg); padding: 0 5px; }
+.bp-slot.ice { border-style: dashed; }
+
+.pp { list-style: none; display: flex; flex-direction: column; gap: 0; }
+.pp li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 2px solid var(--edge); font-size: 15px; line-height: 1.45; }
+.pp li.off { background: linear-gradient(90deg, color-mix(in srgb, var(--accent2) 9%, transparent), transparent); }
+.pp li .tag { flex: none; }
+.pp .pp-t { flex: none; width: 36px; font-size: 14px; color: var(--muted); line-height: 24px; }
+.pp li.pp-wait { border-top-style: dashed; }
+.pp .pill { margin-left: 2px; white-space: normal; }
+
+/* cook-mode finish */
+.lo-cook { text-align: left; margin-top: 14px; padding: 12px; border: 2px solid var(--accent2); background: color-mix(in srgb, var(--accent2) 8%, var(--panel)); box-shadow: 3px 3px 0 #0008; }
+.lo-cook .lo-cook-row { margin: 8px 0 12px; }
+.lo-cook.done { display: flex; align-items: center; gap: 10px; border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, var(--panel)); font-size: 14px; }
+
+@keyframes lo-blink { 50% { filter: brightness(1.35); } }
+@media (prefers-reduced-motion: reduce) { .lo-chip.today, .prep-tabs button i.hot { animation: none; } }
+html.calm .lo-chip.today, html.calm .prep-tabs button i.hot { animation: none; }
