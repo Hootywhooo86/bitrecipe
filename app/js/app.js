@@ -18,6 +18,7 @@ import { familyRecipes, findFamilyRecipe, refreshBooks, createBook, joinBook, le
 import { recipeCard, plainStep } from './card.js';
 import { createVoice } from './voice.js';
 import { keyOf } from './grocery.js';
+import { collectionsView, collectionsClick, collectionButton } from './collections.js';
 
 // ---------- storage ----------
 const KEY = 'bitrecipe.v1';
@@ -473,7 +474,7 @@ function recipeView(r) {
       <div class="row" style="align-items:flex-start;gap:8px"><h1 class="rtitle grow">${esc(r.title)}</h1>${shared ? '' : `<button class="favbtn${r.fav ? ' on' : ''}" id="fav" aria-label="Favourite">${r.fav ? '★' : '☆'}</button>`}</div>
       ${shared ? '' : `<div class="rate">${starsHtml(r.rating, 'rstar')}${r.cooked ? `<span class="small muted">cooked ${r.cooked}×</span>` : ''}</div>`}
       ${shared ? `<p class="small muted" style="margin-bottom:6px">👪 Shared by <b>${esc(r._by || 'family')}</b> in ${esc(r._bookName)}</p>` : `
-      <div class="chips tagrow">${[...new Set([...SUGGESTED_TAGS, ...allTags()])].map((t) => `<button class="tchip${(r.tags || []).includes(t) ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}<button class="tchip add" id="newTag">+ tag</button></div>`}
+      <div class="chips tagrow">${[...new Set([...SUGGESTED_TAGS, ...allTags()])].map((t) => `<button class="tchip${(r.tags || []).includes(t) ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}<button class="tchip add" id="newTag">+ tag</button>${collectionButton(r)}</div>`}
       <div class="stats">
         <div class="stat"><b>${r.time?.active ? minutesText(r.time.active) : '—'}</b><span>hands-on</span></div>
         <div class="stat"><b>${r.time?.total ? minutesText(r.time.total) : '—'}</b><span>total</span></div>
@@ -1430,6 +1431,7 @@ if (BitNative) {
 }
 
 // ---------- router + events ----------
+const colCtx = { db, save: () => save(), go, rerender: () => rerender(), toast, byId, BitNative };
 function render() {
   const [route, arg] = location.hash.replace(/^#\/?/, '').split('/');
   let html = '';
@@ -1442,6 +1444,7 @@ function render() {
   else if (route === 'ai') { html = aiView(); refreshEngines(); }
   else if (route === 'f' && findFamilyRecipe(db, arg)) html = recipeView(findFamilyRecipe(db, arg));
   else if (route === 'badges') html = badgesView();
+  else if (route === 'collections' || route === 'c') html = collectionsView(route, arg, colCtx);
   else if (route === 'settings') { html = settingsView(); if (!session.alerts) refreshAlerts(); }
   else if (route === 'r' && byId(arg)) { html = recipeView(byId(arg)); if (db.prefs.lastRecipe !== arg) { db.prefs.lastRecipe = arg; store(); } }
   else if (route === 'edit' && byId(arg)) {
@@ -1502,6 +1505,7 @@ $app.addEventListener('click', async (e) => {
   const d = t.dataset;
   const [route, arg] = location.hash.replace(/^#\/?/, '').split('/');
   const r = route === 'r' ? byId(arg) : route === 'f' ? findFamilyRecipe(db, arg) : null;
+  if (['collections', 'c', 'r'].includes(route) && await collectionsClick(t, d, colCtx)) return;
 
   if ('back' in d) return history.length > 1 ? history.back() : go('#/');
   if (d.go) return go(d.go);
