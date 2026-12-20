@@ -2,7 +2,7 @@
 import { SAMPLES } from './samples.js';
 import { importAnything, parseIngredientLine, linkSteps, tokensToMarkers, markersToTokens, guessEquipment, timerFrom } from './parse.js';
 import { amountText, itemText, minutesText } from './units.js';
-import { renderTrackMap, renderList, renderLegend, renderText, laneIndex, laneName, maxParallel, esc } from './trackmap.js';
+import { renderTrackMap, renderList, renderLegend, renderText, laneIndex, laneName, maxParallel, esc, renderCookRail } from './trackmap.js';
 import { PRESETS, TOKENS, applyTheme, contrastReport, fixContrast } from './theme.js';
 import { logoSvg } from './logo.js';
 import { resolveBoard, syncBoards } from './pinterest.js';
@@ -1225,8 +1225,9 @@ function renderCook() {
     el.innerHTML = `
       <div class="bar"><button class="icon-btn" id="cookClose" aria-label="Close">✕</button><div class="quest"><i style="width:${pct}%"></i></div><span class="px" style="font-size:15px">${c.i + 1}/${r.steps.length}</span>
         <button class="icon-btn${voice?.on ? ' on' : ''}" id="voiceBtn" aria-label="Hands-free voice control">🎙</button><button class="icon-btn${db.prefs.readAloud !== false ? ' on' : ''}" id="readBtn" aria-label="Read steps aloud">🔊</button></div>
+      ${renderCookRail(r, c.i, ctx.done)}
 
-      <div class="stage ${c.dir || ''}">
+      <div class="stage lane-${k}${s.wait ? ' wait' : ''} ${c.dir || ''}">
         <div class="where"><span class="tag lane-${k}">${esc(s.lane)} · ${esc(laneName(r, s.lane))}</span>${s.wait ? `<span class="pill off">${flame(12)} hands-off</span>` : ''}
           ${(s.merges || []).map((m) => `<span class="pill">⤵ ${esc(laneName(r, m))} joins</span>`).join('')}</div>
         ${c.i === 0 && r.notes?.length ? `<div class="flag info">📝 Last time: ${esc(r.notes[0].text)}</div>` : ''}
