@@ -1,2 +1,5 @@
 node_modules/
 /android/
+
+# agent worktrees (local only)
+/.claude/
