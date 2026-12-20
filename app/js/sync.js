@@ -28,6 +28,7 @@ const profileOf = (db) => ({
   familyName: db.family?.name || '',
   plan: db.plan || null,
   leftovers: db.leftovers || null,
+  pantryItems: db.pantryItems || null,
   pantry: db.prefs.pantry || null,
   streak: db.streak || null,
   quests: db.quests || null,
@@ -86,6 +87,7 @@ function applyRemote(db, row, localNewer = false) {
     if (localNewer) return;
     if (d.plan) db.plan = d.plan;
     if (d.leftovers) db.leftovers = d.leftovers;
+    if (d.pantryItems) db.pantryItems = d.pantryItems;
     if (d.pantry) db.prefs.pantry = d.pantry; // keep this phone's newer colours / prefs / boards
     if (d.theme) db.theme = d.theme;
     if (d.fridge) db.fridge = d.fridge;
