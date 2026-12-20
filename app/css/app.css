@@ -570,3 +570,15 @@ html[data-light="1"] .icon-btn { background: var(--panel); }
 
 /* ---------- calm / reduced motion: no press motion either ---------- */
 html.calm .btn:active, html.calm .icon-btn:active, html.calm .rcard:active, html.calm .fchip:active { transform: none; }
+
+/* ---------- AI chef idea cards ---------- */
+.ideas { display: grid; gap: 10px; }
+.ideacard { display: flex; flex-direction: column; gap: 6px; text-align: left; color: var(--ink); cursor: pointer; margin: 0; }
+.ideacard .ideatitle { font-family: var(--px); font-size: 20px; color: var(--accent2); line-height: 1.2; letter-spacing: .4px; }
+.ideameta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ideameta .chip { font-size: 12px; padding: 3px 7px; }
+.ideago { margin-left: auto; font-family: var(--px); font-size: 14px; color: var(--accent); }
+.ideacard:active .ideago, .ideacard:hover .ideago { color: var(--good); }
+.engpanel summary { cursor: pointer; list-style: none; margin-bottom: 0; }
+.engpanel summary::-webkit-details-marker { display: none; }
+.engpanel[open] summary { margin-bottom: 12px; }

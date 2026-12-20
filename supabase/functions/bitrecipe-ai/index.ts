@@ -524,6 +524,9 @@ const NUTRITION_SCHEMA = strictObj({
   calories: { type: "number" }, protein: { type: "number" }, carbs: { type: "number" }, fat: { type: "number" },
   fiber: { type: "number" }, sugar: { type: "number" }, sodium: { type: "number" }, note: { type: "string" },
 });
+const IDEAS_SCHEMA = strictObj({
+  ideas: { type: "array", items: strictObj({ title: { type: "string" }, desc: { type: "string" }, minutes: { type: "integer" }, tags: { type: "array", items: { type: "string" } } }) },
+});
 const PLAN_SCHEMA = strictObj({
   days: { type: "array", items: strictObj({ day: { type: "integer" }, recipeId: { type: "string" }, why: { type: "string" } }) },
 });
@@ -609,6 +612,19 @@ async function helperTask(body: Record<string, unknown>) {
     const n = (k: string) => Math.max(0, Math.round(Number(d[k]) || 0));
     return { nutrition: { calories: n("calories"), protein: n("protein"), carbs: n("carbs"), fat: n("fat"), fiber: n("fiber"), sugar: n("sugar"), sodium: n("sodium"), note: String(d.note || "") }, engine: out.engine, model: out.model };
   }
+  if (task === "ideas") {
+    // Step 1 of the AI chef: a few dish ideas (title + one-line pitch) to pick from.
+    const avoid = (Array.isArray(body.avoid) ? body.avoid : []).slice(0, 20).map((x) => String(x).slice(0, 80));
+    const out = await askJSON(
+      "You are a creative home-cooking chef. Suggest distinct dishes the cook could make for their request. Give 3 to 5 options: 3 when the request is very specific (one dish), up to 5 when it is open. Make them genuinely different (cuisine, method or main ingredient). Each has a short appetising title, a one-sentence description of what it is and why it's good (max 25 words), a realistic total time in minutes, and 1-3 short tags (e.g. vegetarian, one-pan, kid-friendly). Follow the diet, time, equipment and ingredient notes strictly.",
+      buildPrompt(body) + (avoid.length ? `\nAlready suggested (give different ones): ${avoid.join("; ")}` : ""),
+      IDEAS_SCHEMA);
+    const ideas = ((out.data as { ideas?: unknown[] }).ideas ?? []).map((x) => x as Record<string, unknown>)
+      .filter((x) => x.title).slice(0, 5)
+      .map((x) => ({ title: String(x.title).slice(0, 80), desc: String(x.desc || "").slice(0, 220), minutes: Math.max(0, Math.round(Number(x.minutes) || 0)), tags: (Array.isArray(x.tags) ? x.tags : []).slice(0, 3).map((t) => String(t).slice(0, 20)) }));
+    if (!ideas.length) throw fail(502, "The AI chef couldn't think of anything. Try rewording it.");
+    return { ideas, engine: out.engine, model: out.model };
+  }
   if (task === "plan") {
     const list = (Array.isArray(body.recipes) ? body.recipes : []).slice(0, 150) as Record<string, unknown>[];
     const ids = new Set(list.map((x) => String(x.id)));
@@ -693,8 +709,8 @@ Deno.serve(async (req) => {
     const picks = Object.fromEntries(ORDER.filter((e) => typeof chosen[e] === "string" && MODEL_ID.test(chosen[e] as string)).map((e) => [e, chosen[e] as string]));
     return reply(200, { check: await checkEngines(picks), limit: DAILY_LIMIT });
   }
-  // swaps, nutrition and meal plans: quick answers, no daily allowance used
-  if (["swap", "nutrition", "plan"].includes(String(body.task))) {
+  // swaps, nutrition, meal plans and recipe ideas: quick answers, no daily allowance used
+  if (["swap", "nutrition", "plan", "ideas"].includes(String(body.task))) {
     if (!(await isUser(auth))) return reply(401, { error: "Sign in to your 128bit account to use the AI helpers." });
     const t1 = Date.now();
     try {

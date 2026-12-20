@@ -773,17 +773,24 @@ function aiView() {
       <input class="field" id="aiDiet" placeholder="e.g. no nuts, vegetarian, dairy-free" value="${esc(a.diet || '')}">
       <label class="row small" style="gap:8px;margin-top:12px"><input type="checkbox" id="aiFridge" ${a.useFridge ? 'checked' : ''}> Use what’s in my fridge (${(db.fridge?.have || []).length} ticked in 🧊 What can I make?)</label>
     </div>
-    <div class="panel">
-      <div class="h">AI ENGINE</div>
+    ${busy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">COOKING UP ${session.aiPicked ? esc(session.aiPicked.toUpperCase()) : 'YOUR RECIPE'}</span><p class="small muted">${['groq', 'cerebras'].includes(a.engine) ? 'A few seconds…' : a.engine === 'claude' ? 'This takes about 20–40 seconds.' : 'About 10–30 seconds…'}</p></div>`
+      : session.ideasBusy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">THINKING OF IDEAS</span><p class="small muted">A few seconds…</p></div>`
+      : session.aiIdeas?.length ? `<div class="h" style="margin-top:4px">✨ PICK ONE TO COOK</div>
+        <div class="ideas">${session.aiIdeas.map((i, k) => `<button class="panel ideacard" data-pickidea="${k}">
+          <b class="ideatitle">${esc(i.title)}</b><span class="small">${esc(i.desc)}</span>
+          <span class="ideameta">${i.minutes ? `<span class="chip">⏱ ${minutesText(i.minutes)}</span>` : ''}${(i.tags || []).map((t) => `<span class="chip">${esc(t)}</span>`).join('')}<span class="ideago">COOK THIS ▶</span></span></button>`).join('')}</div>
+        <div class="row" style="margin-top:10px"><button class="btn ghost grow" id="aiMoreIdeas">↻ MORE IDEAS</button><button class="btn ghost grow" id="aiIdeasClear">✕ START OVER</button></div>`
+      : `<button class="btn ai block" id="aiIdeasGo">✨ SHOW ME IDEAS</button>
+        <button class="pill" id="aiGo" style="display:block;margin:10px auto 0">or skip the ideas and make it straight away</button>`}
+    <div id="aiMsg">${session.aiError ? `<div class="flag bad" style="margin-top:12px">${esc(session.aiError)}</div>` : ''}</div>
+    <details class="panel engpanel" ${session.aiCheck || session.aiChecking ? 'open' : ''}>
+      <summary class="h">⚙ AI ENGINE · <span class="muted">${esc({ gemini: 'GEMINI', openrouter: 'OPENROUTER', groq: 'GROQ', cerebras: 'CEREBRAS', claude: 'CLAUDE' }[a.engine] || '')}</span></summary>
       <div class="engines">${engBtn('gemini', 'GEMINI', 'first choice')}${engBtn('openrouter', 'OPENROUTER', 'free models')}${engBtn('groq', 'GROQ', 'super fast')}${engBtn('cerebras', 'CEREBRAS', 'lightning fast')}${engBtn('claude', 'CLAUDE', 'best recipes')}</div>
       ${a.engine === 'gemini' && eng?.openrouter ? '<p class="hint">If Gemini fails, OpenRouter’s free models take over automatically.</p>' : ''}
       ${eng && !Object.values(eng).some(Boolean) ? '<p class="hint" style="color:var(--accent)">The 128bit server didn’t list any AI engines. <button class="pill" id="aiRecheck">↻ check again</button></p>' : ''}
       <button class="btn ghost block" id="aiCheck" style="margin-top:12px" ${session.aiChecking ? 'disabled' : ''}>${session.aiChecking ? '🔍 TESTING EACH ENGINE… (UP TO A MINUTE)' : '🔍 CHECK ENGINES'}</button>
       ${session.aiCheck ? engineReport(session.aiCheck) : ''}
-    </div>
-    ${busy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">COOKING UP YOUR RECIPE</span><p class="small muted">${['groq', 'cerebras'].includes(a.engine) ? 'A few seconds…' : a.engine === 'claude' ? 'This takes about 20–40 seconds.' : 'About 10–30 seconds…'}</p></div>`
-      : `<button class="btn ai block" id="aiGo">✨ MAKE MY RECIPE</button>`}
-    <div id="aiMsg">${session.aiError ? `<div class="flag bad" style="margin-top:12px">${esc(session.aiError)}</div>` : ''}</div>
+    </details>
     <p class="small muted" style="text-align:center;margin-top:14px">You check and edit every AI recipe before it’s saved. AI can get things wrong, so trust your nose.</p>
   </main>`;
 }
@@ -854,6 +861,46 @@ function aiToDraft(rec, engine, model, parent) {
   };
 }
 
+// Step 1: 3–5 dish ideas (title + short pitch). Cheap, and doesn't use the daily allowance.
+async function aiIdeas(more = false) {
+  const a = db.ai;
+  const prompt = (session.aiPrompt || '').trim();
+  if (!prompt) { session.aiError = 'Say what you’d like to make first.'; return rerender(); }
+  session.ideasBusy = true; session.aiError = null;
+  if (!more) session.aiSeen = [];
+  session.aiSeen = [...(session.aiSeen || []), ...(more ? (session.aiIdeas || []).map((i) => i.title) : [])];
+  rerender();
+  try {
+    const res = await callFunction('bitrecipe-ai', {
+      task: 'ideas', prompt, servings: a.servings, time: a.time, diet: a.diet,
+      equipment: METHODS.find(([k]) => k && k === a.method)?.[2], have: a.useFridge ? db.fridge?.have || [] : [], avoid: session.aiSeen,
+    }, { timeoutMs: 60000 });
+    if (res.recipe && !res.ideas) {
+      // the 128bit server hasn't got the ideas step yet: it made the recipe straight away
+      session.ideasBusy = false;
+      return showAIDraft(res);
+    }
+    session.aiIdeas = res.ideas || [];
+  } catch (e) { session.aiError = e.message; }
+  session.ideasBusy = false; rerender();
+  document.querySelector('.ideas')?.previousElementSibling?.scrollIntoView({ block: 'start' });
+}
+
+// An AI recipe -> the usual check-it screen.
+function showAIDraft(res, parent) {
+    const draft = aiToDraft(res.recipe, res.engine, res.model, parent);
+    session.draft = draft; session.editing = null; session.writing = false;
+    session.flags = [
+      { level: 'good', text: `✨ Made by the AI chef (${{ claude: 'Claude', groq: 'Groq', gemini: 'Gemini', cerebras: 'Cerebras', openrouter: 'OpenRouter' }[res.engine] || 'AI'}). Check it over, change anything you like, then save.` },
+      ...(res.backupFor ? [{ level: 'warn', text: `${{ gemini: 'Gemini' }[res.backupFor] || res.backupFor} didn’t manage it (${res.firstError || 'no answer'}), so OpenRouter’s free model ${res.model} made this one.` }] : []),
+      ...(typeof res.remaining === 'number' ? [{ level: 'info', text: `${res.remaining} AI recipe${res.remaining === 1 ? '' : 's'} left today.` }] : []),
+    ];
+    db.stats.ai = (db.stats.ai || 0) + 1; save();
+    session.aiBusy = false;
+    track('ai');
+    go('#/review');
+}
+
 async function runAI(extra = {}) {
   const a = db.ai;
   const prompt = (extra.prompt ?? session.aiPrompt ?? '').trim();
@@ -867,17 +914,7 @@ async function runAI(extra = {}) {
       equipment: extra.base ? undefined : METHODS.find(([k]) => k && k === a.method)?.[2],
       have: a.useFridge && !extra.base ? db.fridge?.have || [] : [], base: extra.base,
     });
-    const draft = aiToDraft(res.recipe, res.engine, res.model, extra.parent);
-    session.draft = draft; session.editing = null; session.writing = false;
-    session.flags = [
-      { level: 'good', text: `✨ Made by the AI chef (${{ claude: 'Claude', groq: 'Groq', gemini: 'Gemini', cerebras: 'Cerebras', openrouter: 'OpenRouter' }[res.engine] || 'AI'}). Check it over, change anything you like, then save.` },
-      ...(res.backupFor ? [{ level: 'warn', text: `${{ gemini: 'Gemini' }[res.backupFor] || res.backupFor} didn’t manage it (${res.firstError || 'no answer'}), so OpenRouter’s free model ${res.model} made this one.` }] : []),
-      ...(typeof res.remaining === 'number' ? [{ level: 'info', text: `${res.remaining} AI recipe${res.remaining === 1 ? '' : 's'} left today.` }] : []),
-    ];
-    db.stats.ai = (db.stats.ai || 0) + 1; save();
-    session.aiBusy = false;
-    track('ai');
-    go('#/review');
+    showAIDraft(res, extra.parent);
   } catch (e) {
     session.aiBusy = false; session.aiError = e.message;
     refreshEngines(true);
@@ -1549,7 +1586,15 @@ $app.addEventListener('click', async (e) => {
     if (d.idea) { keepForm(); session.aiPrompt = d.idea; return rerender(); }
     if (d.engine) { keepForm(); db.ai.engine = d.engine; save(); return rerender(); }
     if (d.method != null) { keepForm(); db.ai.method = d.method; save(); return rerender(); }
-    if (t.id === 'aiGo') { keepForm(); save(); return runAI(); }
+    if (t.id === 'aiGo') { keepForm(); save(); session.aiPicked = null; return runAI(); }
+    if (t.id === 'aiIdeasGo' || t.id === 'aiMoreIdeas') { keepForm(); save(); return aiIdeas(t.id === 'aiMoreIdeas'); }
+    if (t.id === 'aiIdeasClear') { session.aiIdeas = null; session.aiSeen = []; return rerender(); }
+    if (d.pickidea != null) {
+      const i = session.aiIdeas?.[+d.pickidea];
+      if (!i) return;
+      session.aiPicked = i.title;
+      return runAI({ prompt: `${i.title}: ${i.desc}${session.aiPrompt && !session.aiPrompt.includes(i.title) ? ` (I asked for: ${session.aiPrompt})` : ''}` });
+    }
     if (t.id === 'aiRecheck') { toast('Checking the 128bit server…'); return refreshEngines(true); }
     db.ai.models ||= {};
     const label = (k) => ({ claude: 'Claude', gemini: 'Gemini', groq: 'Groq', cerebras: 'Cerebras', openrouter: 'OpenRouter' })[k];
