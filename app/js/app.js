@@ -8,6 +8,7 @@ import { logoSvg } from './logo.js';
 import { resolveBoard, syncBoards } from './pinterest.js';
 import { buildList, listAsText, DEFAULT_PANTRY, PANTRY_AISLE } from './grocery.js';
 import { chef, flame, trophy } from './sprites.js';
+import { mascotCard, mascotEmpty } from './mascot.js';
 import { XP, levelOf, BADGES, checkBadges } from './badges.js';
 import { makePhoto, PHOTO_VERSION, imageForAI } from './photo.js';
 import { questState, bump, cookedToday, streakNow, STREAK_BONUS, QUEST_XP_ALL, today } from './quests.js';
@@ -250,6 +251,7 @@ function libraryView() {
     ${session.update ? `<div class="flag good updbar"><b>v${esc(session.update.version)} is out!</b> <button class="btn good" data-update>⬇ UPDATE</button></div>` : ''}
     ${levelBar()}
     ${questPanel()}
+    ${mascotCard(db)}
     <div class="panel">
       <div class="h">▶ NEW QUEST</div>
       <p class="small muted" style="margin-bottom:12px">Share a TikTok, Reel or recipe page to bitrecipe — or paste it here.</p>
@@ -282,7 +284,7 @@ function libraryView() {
           </div>
         </div>
         ${r._shared ? '' : `<button class="cardcart${db.grocery.entries.some((e) => e.rid === r.id) ? ' on' : ''}" data-cart="${esc(r.id)}" aria-label="Add to grocery list">${db.grocery.entries.some((e) => e.rid === r.id) ? '✓' : '🛒'}</button>`}
-      </div>`).join('') : `<div class="empty">${fam ? 'No family recipes yet. Open one of yours and tap 👪 Share to family, or <button class="pill" id="writeNew">✍ write a new one</button>' : f === 'all' ? 'Nothing here yet.' : 'No recipes in this collection yet. Open a recipe and add it.'}</div>`}
+      </div>`).join('') : mascotEmpty(fam ? 'cheer' : q ? 'oops' : 'idle', fam ? '<b>NO FAMILY RECIPES YET</b>Open one of yours and tap 👪 Share to family, or <button class="pill" id="writeNew">✍ write a new one</button>' : q ? `<b>NOTHING MATCHES</b>No recipe with “${esc(session.search)}”. Try another word?` : f === 'all' ? '<b>YOUR COOKBOOK IS EMPTY</b>Add a recipe above and I’ll get the pots ready!' : '<b>NOTHING HERE YET</b>Open a recipe and add it to this collection.')}
     <p class="small muted" style="text-align:center;margin-top:20px">🛒 tap the cart on a recipe to add it to your grocery list</p>
   </main>`;
 }
@@ -936,7 +938,7 @@ function listView() {
     ${g.entries.length ? `<div class="panel"><div class="h">COOKING</div><div class="chips">${g.entries.map((e) => {
       const r = listRecipe(e.rid);
       return r ? `<span class="chip lchip"><a href="#/r/${esc(r.id)}">${esc(r.title)}</a> · ${e.servings} ${esc(r.servingsLabel || 'servings')}${e.skip?.length ? ` · ${e.skip.length} you have` : ''} <button data-unlist="${esc(e.rid)}" aria-label="Remove">✕</button></span>` : '';
-    }).join('')}</div></div>` : `<div class="panel empty">${chef(48)}<p style="margin-top:10px">Your list is empty.<br>Tap 🛒 on recipes you want to cook, or plan your week in 📅, and everything you still need lands here, merged and sorted by aisle.</p></div>`}
+    }).join('')}</div></div>` : `<div class="panel">${mascotEmpty('sleepy', '<b>THE CART IS SNOOZING</b>Tap 🛒 on recipes you want to cook, or plan your week in 📅, and everything you still need lands here, merged and sorted by aisle.')}</div>`}
     ${sharedBook ? `<div class="flag good sharedbar">👪 Shared with <b>${esc(sharedBook.name)}</b>. Everyone sees what’s ticked.</div>` : ''}
     ${total ? `<div class="quest" style="margin-bottom:14px"><i style="width:${Math.round((done / total) * 100)}%"></i></div>` : ''}
     ${shop.map((sec) => `<div class="panel"><div class="h">${esc(sec.aisle.toUpperCase())}</div><ul class="checklist">${sec.lines.map((l) => `
