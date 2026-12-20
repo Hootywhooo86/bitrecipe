@@ -20,6 +20,7 @@ import { recipeCard, plainStep } from './card.js';
 import { createVoice } from './voice.js';
 import { keyOf } from './grocery.js';
 import * as sfx from './sfx.js';
+import { tabBar, moreView } from './nav.js';
 
 // ---------- storage ----------
 const KEY = 'bitrecipe.v1';
@@ -1451,6 +1452,7 @@ function render() {
   else if (route === 'ai') { html = aiView(); refreshEngines(); }
   else if (route === 'f' && findFamilyRecipe(db, arg)) html = recipeView(findFamilyRecipe(db, arg));
   else if (route === 'badges') html = badgesView();
+  else if (route === 'more') html = moreView();
   else if (route === 'settings') { html = settingsView(); if (!session.alerts) refreshAlerts(); }
   else if (route === 'r' && byId(arg)) { html = recipeView(byId(arg)); if (db.prefs.lastRecipe !== arg) { db.prefs.lastRecipe = arg; store(); } }
   else if (route === 'edit' && byId(arg)) {
@@ -1461,7 +1463,7 @@ function render() {
     }
     html = reviewView();
   } else html = libraryView();
-  $app.innerHTML = html;
+  $app.innerHTML = html + tabBar(location.hash, db.grocery.entries.length + db.grocery.manual.length);
   if (route !== 'review' && route !== 'edit') window.scrollTo(0, 0);
 }
 let lastRoute = '';

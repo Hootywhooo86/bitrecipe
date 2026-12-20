@@ -1,0 +1,59 @@
+/* Bottom tab bar + More screen (see js/nav.js). Theme tokens only, steps() motion. */
+:root { --tabbar-h: 62px; }
+
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+  display: grid; grid-template-columns: repeat(5, 1fr); align-items: end;
+  padding: 0 max(6px, calc((100vw - 760px) / 2)) var(--safe-bot);
+  background: var(--panel); border-top: 2px solid var(--edge); box-shadow: 0 -3px 0 #0005; }
+.tabbar .tab { position: relative; height: var(--tabbar-h); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px;
+  background: none; border: none; color: var(--muted); padding: 0 2px 9px; min-width: 0; }
+.tabbar .tab b { font-family: var(--px); font-weight: 400; font-size: 12px; letter-spacing: .6px; line-height: 1; }
+.tabbar .tabbtn { position: relative; display: grid; place-items: center; width: 34px; height: 30px; }
+.tabbar .tabico { display: block; }
+.tabbar .tab.on { color: var(--accent2); }
+/* active marker: a pixel bar on top of the tab plus a dark "pressed" plate behind the icon */
+.tabbar .tab.on::before { content: ''; position: absolute; top: -2px; left: 22%; right: 22%; height: 4px; background: var(--accent2); box-shadow: 0 2px 0 var(--accent2-deep); }
+.tabbar .tab.on .tabbtn { background: color-mix(in srgb, var(--accent2) 14%, transparent); }
+.tabbar .tab:active .tabbtn { transform: translateY(2px); }
+.tabbar .tabbtn i { position: absolute; top: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 3px; font: 400 11px/16px var(--px); font-style: normal;
+  background: var(--accent); color: var(--on-accent); box-shadow: 1px 1px 0 #0008; text-align: center; }
+
+/* centre "+": a raised arcade button */
+.tabbar .tab-add { color: var(--ink); }
+.tabbar .tab-add .tabbtn { width: 52px; height: 46px; margin-top: -24px; background: var(--accent); color: var(--on-accent);
+  border: 2px solid var(--accent-deep); box-shadow: 0 4px 0 var(--accent-deep), 3px 7px 0 #0006; }
+.tabbar .tab-add.on .tabbtn { outline: 2px solid var(--accent2); outline-offset: 2px; background: var(--accent); }
+.tabbar .tab-add.on::before { display: none; }
+.tabbar .tab-add.on { color: var(--accent2); }
+.tabbar .tab-add:active .tabbtn { transform: translateY(4px); box-shadow: 0 0 0 var(--accent-deep), 1px 3px 0 #0006; }
+.tabbar .tab:focus-visible { outline: none; }
+.tabbar .tab:focus-visible .tabbtn { outline: 2px dashed var(--ink); outline-offset: 2px; }
+
+@keyframes tabPop { 0% { transform: translateY(3px); } 100% { transform: none; } }
+.tabbar .tab.on .tabbtn { animation: tabPop .16s steps(2); }
+@media (prefers-reduced-motion: reduce) { .tabbar .tab.on .tabbtn { animation: none; } }
+
+/* content never hides behind the bar */
+#app:has(> .tabbar) main { padding-bottom: calc(var(--tabbar-h) + 48px + var(--safe-bot)); }
+body:has(.tabbar) .toast { bottom: calc(var(--tabbar-h) + 18px + var(--safe-bot)); }
+
+/* out of the way: keyboard open, cook mode, sheets */
+body.typing .tabbar, body:has(.cook) .tabbar { display: none; }
+body.typing #app:has(> .tabbar) main { padding-bottom: 24px; }
+
+/* ---------- More screen ---------- */
+.more .h { margin: 6px 0 8px; }
+.morelist { padding: 0; }
+.morerow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; min-height: 64px;
+  background: none; border: none; border-bottom: 2px dashed var(--edge); color: var(--ink); }
+.morerow:last-child { border-bottom: none; }
+.morerow b { display: block; font-family: var(--px); font-weight: 400; font-size: 15px; letter-spacing: .6px; line-height: 1.3; }
+.morerow .small { display: block; line-height: 1.35; margin-top: 2px; }
+.moreico { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font-size: 20px;
+  background: var(--bg); border: 2px solid var(--edge); box-shadow: 2px 2px 0 #0006; }
+.morego { color: var(--accent2); font-size: 12px; }
+.morerow:active:not(.soon) { background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+.morerow:active:not(.soon) .moreico { transform: translate(2px, 2px); box-shadow: none; }
+.morerow.soon { opacity: .55; cursor: default; }
+.morerow.soon .moreico { border-style: dashed; filter: grayscale(1); }
+.morerow .tag { background: var(--edge); color: var(--ink); }
