@@ -582,3 +582,7 @@ html.calm .btn:active, html.calm .icon-btn:active, html.calm .rcard:active, html
 .engpanel summary { cursor: pointer; list-style: none; margin-bottom: 0; }
 .engpanel summary::-webkit-details-marker { display: none; }
 .engpanel[open] summary { margin-bottom: 12px; }
+
+/* ---------- computer: drop a recipe anywhere ---------- */
+body.dropping::after { content: 'DROP A LINK, RECIPE TEXT OR PHOTOS'; position: fixed; inset: 12px; z-index: 90; display: grid; place-items: center;
+  border: 3px dashed var(--accent2); background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--accent2); font: 24px var(--px); letter-spacing: 1px; pointer-events: none; }

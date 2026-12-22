@@ -224,7 +224,8 @@ async function checkUpdate(manual = false) {
     const res = await fetch('https://api.github.com/repos/Hootywhooo86/bitrecipe/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
     const rel = await res.json();
     const latest = (rel.tag_name || '').replace(/^v/, '');
-    const apk = rel.assets?.find((a) => a.name.endsWith('.apk'))?.browser_download_url;
+    // the Windows app updates with the installer, the phone with the APK
+    const apk = rel.assets?.find((a) => a.name.endsWith(window.bitDesktop ? '.exe' : '.apk'))?.browser_download_url;
     session.update = latest && apk && (VERSION === 'dev' || newer(latest, VERSION)) ? { version: latest, url: apk } : null;
     db.prefs.updateChecked = Date.now(); save();
     if (manual) toast(session.update ? `v${latest} is ready to download` : 'You have the newest version');
@@ -342,6 +343,7 @@ function addView() {
         <li><b>Recipe sites:</b> reads the hidden recipe card most sites include. Best results.</li>
         <li><b>TikTok:</b> reads the caption. If the recipe is only spoken, paste the steps.</li>
         <li><b>Reels:</b> reads the caption when Instagram allows it.</li>
+        ${window.bitDesktop ? '<li><b>On your computer:</b> press <b>Ctrl+V</b> anywhere in bitrecipe with a link or recipe copied, or drag a link, recipe text or cookbook photos onto the window.</li>' : ''}
         <li><b>Gemini, ChatGPT &amp; other AI chats:</b> tap Copy under the recipe answer and paste it here, or Share it to bitrecipe. (Their share links can’t be read by other apps.) The AI formatting is tidied up for you, and ✨ Fix it with AI is there if anything’s off.</li>
         <li><b>Anything else:</b> paste the text — captions, notes, a message from Grandma.</li>
       </ul>
@@ -1413,7 +1415,14 @@ function tick() {
   box.innerHTML = timers.map((t) => {
     const left = Math.max(0, t.end - now);
     // the native alarm rings in the Android app; the browser preview beeps instead
-    if (!left && !t.rang) { t.rang = true; if (!BitNative) beep(); saveTimers(); }
+    if (!left && !t.rang) {
+      t.rang = true; saveTimers();
+      if (!BitNative) {
+        beep();
+        // desktop / browser: a system notification too, in case the window is behind others
+        try { if (window.Notification && Notification.permission !== 'denied') new Notification(`⏱ ${t.label} is done!`, { body: t.title || 'bitrecipe', requireInteraction: true }); } catch { /* not allowed */ }
+      }
+    }
     const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
     const pct = t.start ? Math.min(100, ((now - t.start) / (t.end - t.start)) * 100) : 0;
     return `<div class="tchip${left ? '' : ' ring'}"><span class="pot${left ? ' boil' : ''}"></span>${esc(t.label.toUpperCase())} ${left ? `${m}:${String(s).padStart(2, '0')}` : 'DONE!'}<button data-stop="${t.id}" aria-label="Stop">✕</button><i class="tprog" style="width:${pct}%"></i></div>`;
@@ -2117,3 +2126,33 @@ setTimeout(() => db.recipes.filter((r) => r.image && !r.photoFailed && (!r.photo
 
 initTogether({ db, save, toast, go, rerender, esc, award, celebrate, renderText, laneName, ctxFor, startTimer });
 render();
+
+// ---------- computer extras: paste or drop a recipe anywhere ----------
+// Ctrl+V a link or recipe text (when not typing in a box) imports it;
+// dropping a link, text or photos of a recipe page does the same.
+const looksLikeRecipeInput = (txt) => /^https?:\/\/\S+$/i.test(txt.trim()) || txt.trim().split('\n').length >= 4;
+document.addEventListener('paste', (e) => {
+  if (isTyping() || session.cook) return;
+  const txt = e.clipboardData?.getData('text') || '';
+  if (!txt.trim() || !looksLikeRecipeInput(txt)) return;
+  e.preventDefault();
+  session.pendingInput = txt; go('#/add'); setTimeout(() => runImport(txt), 60);
+});
+document.addEventListener('dragover', (e) => { if (session.cook) return; e.preventDefault(); document.body.classList.add('dropping'); });
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+document.addEventListener('drop', async (e) => {
+  document.body.classList.remove('dropping');
+  if (session.cook) return;
+  e.preventDefault();
+  const files = [...(e.dataTransfer?.files || [])].filter((f) => /^image\//.test(f.type));
+  if (files.length) {
+    session.photoPages ||= [];
+    for (const f of files.slice(0, 4 - session.photoPages.length)) { try { session.photoPages.push(await imageForAI(f)); } catch { /* skip */ } }
+    toast('📸 Added to "From a photo". Tap READ IT.');
+    if (location.hash !== '#/add') go('#/add'); else rerender();
+    return;
+  }
+  const txt = e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('text') || '';
+  if (txt.trim()) { session.pendingInput = txt.trim(); go('#/add'); setTimeout(() => runImport(txt.trim()), 60); }
+});
+if (window.bitDesktop) document.documentElement.classList.add('desktop');

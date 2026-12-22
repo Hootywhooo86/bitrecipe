@@ -1,0 +1,32 @@
+{
+  "name": "bitrecipe-desktop",
+  "productName": "bitrecipe",
+  "version": "0.1.0",
+  "private": true,
+  "description": "bitrecipe for Windows: the same app as on your phone, with your 128bit account synced.",
+  "author": "128bit",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.bit128.bitrecipe.desktop",
+    "productName": "bitrecipe",
+    "files": ["main.js", "preload.js", "app/**/*"],
+    "directories": { "output": "dist" },
+    "win": { "target": ["nsis"], "icon": "icon.png" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "bitrecipe-setup.exe",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "bitrecipe"
+    }
+  }
+}
