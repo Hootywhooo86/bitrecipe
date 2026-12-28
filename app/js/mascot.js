@@ -1,4 +1,4 @@
-// Bit, the bitrecipe chef mascot, and the little pixel kitchen he lives in.
+// Bit, the Recipix chef mascot, and the little pixel kitchen he lives in.
 // 128-bit style (docs/128BIT-STYLE.md): text-map pixel art, dark outline,
 // shade, highlight and shine, colours from theme tokens via color-mix() so the
 // art follows the user's palette. Frames are stacked <g>s; CSS (mascot.css)

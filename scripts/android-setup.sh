@@ -79,7 +79,7 @@ perms = '''
 '''
 parts = '''
         <service android:name=".TimerRingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
-        <receiver android:name=".TimerWidget" android:exported="false" android:label="bitrecipe timers">
+        <receiver android:name=".TimerWidget" android:exported="false" android:label="Recipix timers">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/bitrecipe_timer_widget_info" />
         </receiver>

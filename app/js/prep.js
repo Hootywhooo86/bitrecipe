@@ -235,7 +235,7 @@ export function prepView(P) {
       ${s.prepAI && s.aiBusy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">REMIXING YOUR LEFTOVERS</span></div>` : ''}
       ${s.prepAI && s.aiError ? `<div class="flag bad">${esc(s.aiError)}</div>` : ''}
       <div class="h">IN THE FRIDGE · ${fridge.reduce((a, e) => a + e.portions, 0)} PORTIONS</div>
-      ${fridge.length ? fridge.map((e) => loRow(e, P)).join('') : `<div class="panel empty">${tub(false, 56)}<p style="margin-top:10px">No leftovers. Cook more servings than you eat and bitrecipe logs the rest when you finish.</p></div>`}
+      ${fridge.length ? fridge.map((e) => loRow(e, P)).join('') : `<div class="panel empty">${tub(false, 56)}<p style="margin-top:10px">No leftovers. Cook more servings than you eat and Recipix logs the rest when you finish.</p></div>`}
       <div class="h">❄ IN THE FREEZER · ${freezer.reduce((a, e) => a + e.portions, 0)}</div>
       ${freezer.length ? freezer.map((e) => loRow(e, P)).join('') : '<p class="small muted" style="margin:-4px 0 18px">Nothing frozen. Tap ❄ FROZE IT on a leftover and it keeps for 3 months.</p>'}
       <details class="panel lo-add"${s.prepAdd ? ' open' : ''}><summary class="px">+ LOG LEFTOVERS BY HAND</summary>

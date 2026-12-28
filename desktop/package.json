@@ -1,9 +1,9 @@
 {
   "name": "bitrecipe-desktop",
-  "productName": "bitrecipe",
+  "productName": "Recipix",
   "version": "0.1.0",
   "private": true,
-  "description": "bitrecipe for Windows: the same app as on your phone, with your 128bit account synced.",
+  "description": "Recipix for Windows: the same app as on your phone, with your 128bit account synced.",
   "author": "128bit",
   "main": "main.js",
   "scripts": {
@@ -16,7 +16,7 @@
   },
   "build": {
     "appId": "com.bit128.bitrecipe.desktop",
-    "productName": "bitrecipe",
+    "productName": "Recipix",
     "files": ["main.js", "preload.js", "app/**/*"],
     "directories": { "output": "dist" },
     "win": { "target": ["nsis"], "icon": "icon.png" },
@@ -26,7 +26,7 @@
       "artifactName": "bitrecipe-setup.exe",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "bitrecipe"
+      "shortcutName": "Recipix"
     }
   }
 }

@@ -641,7 +641,7 @@ export async function importAnything(input) {
   if (AI_SHARE.test(url)) {
     if (rest.length >= 40) return importText(rest);
     const who = /chatgpt|openai/i.test(url) ? 'ChatGPT' : /claude/i.test(url) ? 'Claude' : 'Gemini';
-    throw new Error(`${who} share links can’t be opened by other apps. In ${who}, tap Copy under the recipe answer (or long-press it and Copy), then paste it here. bitrecipe tidies up the AI formatting for you.`);
+    throw new Error(`${who} share links can’t be opened by other apps. In ${who}, tap Copy under the recipe answer (or long-press it and Copy), then paste it here. Recipix tidies up the AI formatting for you.`);
   }
   // Always try the link first (shares from TikTok/Instagram add extra words);
   // fall back to the shared text itself if the link gives us nothing.

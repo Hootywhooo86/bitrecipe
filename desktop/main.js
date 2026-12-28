@@ -1,4 +1,4 @@
-// bitrecipe for Windows: an Electron window around the same app/ folder the
+// Recipix (formerly bitrecipe) for Windows: an Electron window around the same app/ folder the
 // Android app uses. Same 128bit account, same sync, same recipes.
 const { app, BrowserWindow, Menu, net, protocol, session, shell } = require('electron');
 const path = require('node:path');
@@ -12,6 +12,10 @@ const MOBILE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (
 // sign-in and ES modules all work like a website would).
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
+// The app was called bitrecipe before it became Recipix. Keep its data folder
+// (%APPDATA%\bitrecipe) so recipes and sign-in survive the rename.
+app.setPath('userData', path.join(app.getPath('appData'), 'bitrecipe'));
+
 if (!app.requestSingleInstanceLock()) app.quit();
 app.setAppUserModelId('com.bit128.bitrecipe.desktop'); // Windows notifications + taskbar grouping
 
@@ -20,7 +24,7 @@ let win = null;
 function createWindow() {
   win = new BrowserWindow({
     width: 560, height: 960, minWidth: 380, minHeight: 600,
-    backgroundColor: '#0b0b16', title: 'bitrecipe', show: false,
+    backgroundColor: '#0b0b16', title: 'Recipix', show: false,
     icon: path.join(APP_DIR, 'logo-512.png'),
     autoHideMenuBar: true,
     webPreferences: {

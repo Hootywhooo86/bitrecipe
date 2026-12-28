@@ -1,4 +1,4 @@
-// bitrecipe app shell: library -> import -> review -> recipe -> cook mode.
+// Recipix app shell: library -> import -> review -> recipe -> cook mode.
 import { SAMPLES } from './samples.js';
 import { importAnything, parseIngredientLine, linkSteps, tokensToMarkers, markersToTokens, guessEquipment, timerFrom } from './parse.js';
 import { amountText, itemText, minutesText } from './units.js';
@@ -202,13 +202,13 @@ async function shareOut(text, title) {
 
 function importReport(r) {
   return [
-    `bitrecipe import report · v${VERSION}`,
+    `Recipix import report · v${VERSION}`,
     `Title: ${r.title}`,
     `Source: ${r.source?.platform || 'text'} ${r.source?.url || ''} ${r.source?.creator ? '(' + r.source.creator + ')' : ''}`,
     r.importDebug?.input ? `\n--- What was shared/pasted ---\n${r.importDebug.input}` : '',
     `\n--- Ingredient lines found ---\n${(r.importDebug?.ingredientLines || []).join('\n') || '(none)'}`,
     `\n--- Step lines found ---\n${(r.importDebug?.stepLines || []).join('\n') || '(none)'}`,
-    `\n--- What bitrecipe made ---`,
+    `\n--- What Recipix made ---`,
     `Tracks: ${r.lanes.map((l) => l.id + '=' + l.name).join(', ')}`,
     ...r.ingredients.map((i) => `• ${i.qty ?? '??'}${i.qty2 ? '-' + i.qty2 : ''} ${i.unit || ''} | ${i.item}${i.prep ? ' | ' + i.prep : ''}${i.loose ? ' | ' + i.loose : ''}`),
     ...r.steps.map((st, k) => `${k + 1}. [${st.lane}${st.merges?.length ? ' ⤵' + st.merges.join('') : ''}]${st.timer ? ' ⏱' + st.timer.min + 'm' : ''} ${st.text}`),
@@ -251,7 +251,7 @@ function libraryView() {
   const hasFamily = (db.family?.books || []).length > 0;
   return `
   <header class="top">
-    <div class="brand">${logoSvg({ size: 36 })}<span class="word">bit<i>recipe</i></span></div>
+    <div class="brand">${logoSvg({ size: 36 })}<span class="word">Reci<i>pix</i></span></div>
     ${session.syncing ? '<span class="pill sync">⟳ PINTEREST</span>' : ''}
     <button class="icon-btn" data-go="#/settings" aria-label="Settings">${ico('gear', 24)}</button>
   </header>
@@ -263,7 +263,7 @@ function libraryView() {
     ${mascotCard(db)}
     <div class="panel">
       <div class="h">▶ NEW QUEST</div>
-      <p class="small muted" style="margin-bottom:12px">Share a TikTok, Reel or recipe page to bitrecipe — or paste it here.</p>
+      <p class="small muted" style="margin-bottom:12px">Share a TikTok, Reel or recipe page to Recipix — or paste it here.</p>
       <button class="btn block" data-go="#/add">+ ADD A RECIPE</button>
       <button class="btn ai block" data-go="#/ai" style="margin-top:10px">✨ AI CHEF: MAKE ME A RECIPE</button>
       <div class="row" style="margin-top:10px"><button class="btn ghost grow" id="writeNew">✍ WRITE MY OWN</button><button class="btn alt grow" data-go="#/fridge">🧊 WHAT CAN I MAKE?</button></div>
@@ -343,7 +343,7 @@ function addView() {
         <li><b>Recipe sites:</b> reads the hidden recipe card most sites include. Best results.</li>
         <li><b>TikTok:</b> reads the caption. If the recipe is only spoken, paste the steps.</li>
         <li><b>Reels:</b> reads the caption when Instagram allows it.</li>
-        ${window.bitDesktop ? '<li><b>On your computer:</b> press <b>Ctrl+V</b> anywhere in bitrecipe with a link or recipe copied, or drag a link, recipe text or cookbook photos onto the window.</li>' : ''}
+        ${window.bitDesktop ? '<li><b>On your computer:</b> press <b>Ctrl+V</b> anywhere in Recipix with a link or recipe copied, or drag a link, recipe text or cookbook photos onto the window.</li>' : ''}
         <li><b>Gemini, ChatGPT &amp; other AI chats:</b> tap Copy under the recipe answer and paste it here, or Share it to bitrecipe. (Their share links can’t be read by other apps.) The AI formatting is tidied up for you, and ✨ Fix it with AI is there if anything’s off.</li>
         <li><b>Anything else:</b> paste the text — captions, notes, a message from Grandma.</li>
       </ul>
@@ -615,16 +615,16 @@ function settingsView() {
     <div class="panel">
       <div class="h">⏱ TIMER ALERTS</div>
       ${!BitNative ? '<p class="small muted">Timer alarms ring through Do Not Disturb in the Android app. In this browser preview they only beep while the page is open.</p>' : !st ? '<p class="small muted">Checking…</p>' : `
-        ${row(st.notifications, 'Notifications', 'So timers ring when bitrecipe is closed or the screen is off.', '<button class="btn alt" data-perm="notifications">ALLOW</button>')}
+        ${row(st.notifications, 'Notifications', 'So timers ring when Recipix is closed or the screen is off.', '<button class="btn alt" data-perm="notifications">ALLOW</button>')}
         ${row(st.exactAlarms, 'On-the-second timing', 'Without it, Android may ring a timer up to a minute late.', '<button class="btn alt" data-perm="exact">FIX</button>')}
         ${row(st.dnd, 'Ring through Do Not Disturb', 'Timers already use the alarm sound, which Do Not Disturb lets through unless you muted alarms. Turn this on to get through even then.', '<button class="btn alt" data-perm="dnd">ALLOW</button>')}
-        <p class="hint" style="margin-top:8px">Running timers show a live countdown in your notifications and on the lock screen. For your home screen: long-press an empty spot › Widgets › bitrecipe timers.</p>
+        <p class="hint" style="margin-top:8px">Running timers show a live countdown in your notifications and on the lock screen. For your home screen: long-press an empty spot › Widgets › Recipix timers.</p>
         <button class="btn ghost block" id="testTimer" style="margin-top:12px">TEST: RING IN 10 SECONDS</button>`}
     </div>
 
     <div class="panel">
       <div class="h">📌 PINTEREST BOARDS</div>
-      <p class="small muted" style="margin-bottom:10px">Follow a <b>public</b> board. Pins you add to it that link to a recipe show up in your cookbook marked NEW for a quick check. bitrecipe looks for new pins whenever you open it.</p>
+      <p class="small muted" style="margin-bottom:10px">Follow a <b>public</b> board. Pins you add to it that link to a recipe show up in your cookbook marked NEW for a quick check. Recipix looks for new pins whenever you open it.</p>
       <div class="row"><input class="field grow" id="boardUrl" placeholder="pinterest.com/you/dinner-ideas"><button class="btn" id="addBoard">FOLLOW</button></div>
       <div id="boardMsg"></div>
       ${boards.map((b, k) => `<div class="setrow"><div class="grow"><b>${esc(b.name)}</b><span class="small muted">${b.error ? `<span style="color:var(--accent)">${esc(b.error)}</span>` : b.last ? `checked ${ago(b.last)} · ${b.added || 0} added` : 'not checked yet'}</span></div><button class="x pill" data-unboard="${k}">✕ unfollow</button></div>`).join('')}
@@ -634,7 +634,7 @@ function settingsView() {
 
     <div class="panel">
       <div class="h">TIKTOK & REELS</div>
-      <p class="small muted">TikTok and Instagram don’t let other apps read your saved collections, so there’s no auto-sync for those. Instead, tap <b>Share</b> on any video and pick <b>bitrecipe</b>, which takes two taps.</p>
+      <p class="small muted">TikTok and Instagram don’t let other apps read your saved collections, so there’s no auto-sync for those. Instead, tap <b>Share</b> on any video and pick <b>Recipix</b>, which takes two taps.</p>
     </div>
 
     <div class="panel">
@@ -653,7 +653,7 @@ function settingsView() {
 
     <div class="panel">
       <div class="h">ABOUT</div>
-      <div class="setrow"><div class="grow"><b>bitrecipe v${esc(VERSION)}</b><span class="small muted">${session.update ? `v${esc(session.update.version)} is available` : 'Checks GitHub Releases for new builds'}</span></div>
+      <div class="setrow"><div class="grow"><b>Recipix v${esc(VERSION)}</b><span class="small muted">${session.update ? `v${esc(session.update.version)} is available` : 'Checks GitHub Releases for new builds'}</span></div>
         ${session.update ? '<button class="btn good" data-update>⬇ UPDATE</button>' : '<button class="btn ghost" id="checkUpd">CHECK</button>'}</div>
       <button class="btn ghost block" data-go="#/badges" style="margin-top:10px">${trophy(14)} BADGES & LEVEL</button>
     </div>
@@ -1346,7 +1346,7 @@ function confetti() {
 
 // ---------- named timers ----------
 // In the Android app each timer is also a real alarm (BitNative.scheduleTimer):
-// it rings with the alarm sound even when bitrecipe is closed, the screen is
+// it rings with the alarm sound even when Recipix is closed, the screen is
 // off, or Do Not Disturb is on. The chips here are the in-app view of them.
 const timers = (db.timers || []).filter((t) => !t.dismissed && t.end > Date.now() - 10 * 60000);
 const saveTimers = () => { db.timers = timers.filter((t) => !t.dismissed); save(); };
@@ -1383,7 +1383,7 @@ async function startTimer(r, stepId) {
   if (BitNative && (await ensureAlerts())) {
     BitNative.scheduleTimer({ id: t.nid, at: t.end, label: t.label, recipe: r.title }).then((res) => {
       if (res && !res.exact) toast('Timer set, but may ring up to a minute late — see Settings ⚙ › Timer alerts');
-    }).catch(() => toast('Could not set the alarm; keep bitrecipe open'));
+    }).catch(() => toast('Could not set the alarm; keep Recipix open'));
   }
 }
 function stopTimer(t) {
@@ -1420,7 +1420,7 @@ function tick() {
       if (!BitNative) {
         beep();
         // desktop / browser: a system notification too, in case the window is behind others
-        try { if (window.Notification && Notification.permission !== 'denied') new Notification(`⏱ ${t.label} is done!`, { body: t.title || 'bitrecipe', requireInteraction: true }); } catch { /* not allowed */ }
+        try { if (window.Notification && Notification.permission !== 'denied') new Notification(`⏱ ${t.label} is done!`, { body: t.title || 'Recipix', requireInteraction: true }); } catch { /* not allowed */ }
       }
     }
     const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
@@ -1435,7 +1435,7 @@ document.getElementById('timers').addEventListener('click', (e) => {
   if (t) stopTimer(t);
 });
 if (timers.length) tick();
-// Timers cancelled from their notification while bitrecipe was closed.
+// Timers cancelled from their notification while Recipix was closed.
 async function syncNativeTimers() {
   if (!BitNative) return;
   try {
@@ -1469,7 +1469,7 @@ async function runImport(input) {
   }
 }
 
-// Android share sheet -> bitrecipe
+// Android share sheet -> Recipix
 if (BitNative) {
   const takeShare = async () => {
     try {
@@ -1703,7 +1703,7 @@ $app.addEventListener('click', async (e) => {
     if (t.id === 'addStep') { syncDraft(); dr.steps.push({ id: 's' + Date.now().toString(36), lane: dr.steps.at(-1)?.lane || dr.lanes[0].id, text: '', merges: [] }); return rerender(); }
     if (t.id === 'addLane') { syncDraft(); const id = ['A', 'B', 'C'].find((l) => !dr.lanes.some((x) => x.id === l)); dr.lanes.push({ id, name: `Track ${id}` }); return rerender(); }
     if (t.id === 'aiFix') return aiFixImport();
-    if (t.id === 'report') { syncDraft(); return shareOut(importReport(finalize(structuredClone(dr), true)), 'bitrecipe import report'); }
+    if (t.id === 'report') { syncDraft(); return shareOut(importReport(finalize(structuredClone(dr), true)), 'Recipix import report'); }
     if (t.id === 'photoOut') { syncDraft(); delete dr.photo; delete dr.photoV; dr.image = null; return rerender(); }
     if (t.id === 'saveDraft') {
       syncDraft();
@@ -1776,7 +1776,7 @@ $app.addEventListener('click', async (e) => {
       toast('Saved to your cookbook'); return location.replace('#/r/' + copy.id);
     }
     if (t.id === 'toList') { addToList(r, [...(session.have[r.id] || [])].filter((k) => !k.startsWith('prep-')), ctxFor(r).servings); save(); return rerender(); }
-    if (t.id === 'report') return shareOut(importReport(r), 'bitrecipe import report');
+    if (t.id === 'report') return shareOut(importReport(r), 'Recipix import report');
     if (t.id === 'looksGood') { delete r.needsReview; delete r.reviewFlags; save(); toast('Saved for good'); return rerender(); }
     if (t.id === 'dup') {
       const copy = structuredClone(r);
@@ -1888,7 +1888,7 @@ $app.addEventListener('click', async (e) => {
     const msg = document.getElementById('famMsg');
     const say = (text, level) => { if (msg) msg.innerHTML = `<div class="flag ${level}" style="margin-top:10px">${esc(text)}</div>`; };
     try {
-      if (d.sharecode) return shareOut(`Join my bitrecipe family cookbook “${d.bookname}”: open bitrecipe › Settings › Family cookbook and enter code ${d.sharecode}`, 'Family cookbook invite');
+      if (d.sharecode) return shareOut(`Join my Recipix family cookbook “${d.bookname}”: open Recipix › Settings › Family cookbook and enter code ${d.sharecode}`, 'Family cookbook invite');
       if (d.leave) { if (!confirm('Leave this cookbook? Your own recipes stay.')) return; await leaveBook(db, d.leave); save(); toast('Left the cookbook'); return rerender(); }
       t.disabled = true;
       if (t.id === 'mkBook') { const b = await createBook(db, document.getElementById('bookName').value); save(); toast(`Made “${b.name}” · code ${b.code}`); }
@@ -1905,7 +1905,7 @@ $app.addEventListener('click', async (e) => {
     await signOut(); resetSync(db); store(); toast('Signed out'); return rerender();
   }
   if (t.id === 'wipeServer') {
-    if (!confirm('Remove all your bitrecipe data from the 128bit server? This phone keeps its copy; other devices stop getting updates.')) return;
+    if (!confirm('Remove all your Recipix data from the 128bit server? This phone keeps its copy; other devices stop getting updates.')) return;
     try { const n = await api('rpc/bitrecipe_wipe', { method: 'POST', body: {} }); resetSync(db); store(); toast(`Removed ${n} items from the server`); } catch (err) { toast(err.message); }
     return rerender();
   }
@@ -1957,7 +1957,7 @@ async function shareCard(r) {
   try {
     const png = await recipeCard(r, ctxFor(r));
     const name = (r.title.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'recipe') + '.png';
-    if (BitNative) { await BitNative.shareImage({ base64: png.split(',')[1], name, title: r.title, text: `${r.title} — made with bitrecipe` }); return; }
+    if (BitNative) { await BitNative.shareImage({ base64: png.split(',')[1], name, title: r.title, text: `${r.title} — made with Recipix` }); return; }
     const blob = await (await fetch(png)).blob();
     const file = new File([blob], name, { type: 'image/png' });
     if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: r.title }); return; }
@@ -2078,7 +2078,7 @@ $app.addEventListener('change', async (e) => {
   try {
     const parsed = JSON.parse(await e.target.files[0].text());
     const b = parsed.db || parsed;
-    if (!Array.isArray(b.recipes)) throw new Error('not a bitrecipe backup');
+    if (!Array.isArray(b.recipes)) throw new Error('not a Recipix backup');
     let added = 0, updated = 0;
     for (const r of b.recipes) {
       const i = db.recipes.findIndex((x) => x.id === r.id);
@@ -2093,7 +2093,7 @@ $app.addEventListener('change', async (e) => {
     save();
     toast(`Restored: ${added} new, ${updated} updated`);
     rerender();
-  } catch (err) { toast('That file isn’t a bitrecipe backup'); }
+  } catch (err) { toast('That file isn’t a Recipix backup'); }
 });
 
 function setMotion() {

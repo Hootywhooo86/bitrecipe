@@ -113,9 +113,9 @@ export async function recipeCard(recipe, ctx) {
   g.fillStyle = C.edge; g.fillRect(PAD, y, inner, 4);
   if (logo) g.drawImage(logo, PAD, y + 22, 64, 64);
   g.fillStyle = C.ink; g.font = `44px Pixel, monospace`;
-  g.fillText('bitrecipe', PAD + 84, y + 66);
+  g.fillText('Recipix', PAD + 84, y + 66);
   g.fillStyle = C.muted; g.font = `26px ${sans}`;
-  const tail = 'made with bitrecipe';
+  const tail = 'made with Recipix';
   g.fillText(tail, W - PAD - g.measureText(tail).width, y + 64);
   return c.toDataURL('image/png');
 }

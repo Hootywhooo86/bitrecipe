@@ -1,4 +1,4 @@
-// TRACK MAP: bitrecipe's own recipe grid.
+// TRACK MAP: Recipix's own recipe grid.
 //
 // Cooking for Engineers draws a wide table: ingredients on the left, steps
 // as boxes that span them. Great on paper, cramped on a phone, and it can't
