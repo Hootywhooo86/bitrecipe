@@ -37,7 +37,16 @@ other 128bit projects.
   Keep a plain hex fallback for each letter for exported PNGs (icons, share cards).
 - See `app/js/logo.js` (logo + tokens) and `app/js/sprites.js` (chef, flame, trophy).
 
+## Food icons
+- 24×24, drawn from lit shapes by `scripts/food-art.py` into `app/js/food-art.js` (re-run after
+  changing a shape). Same rules as the logo. Food keeps its real colours whatever the theme
+  (an egg is yellow); the tiles and wells around it follow the theme.
+
 ## UI chrome
+- Windows (`app/css/hd.css`): shaded in flat bands (light strip on top, darker base), a 2px inner
+  highlight top-left, a 4px dark base, corners stepped twice (4px then 2px) with the outline
+  following the step, and a 3px hard shadow that steps too.
+- Buttons get a lighter top band over their base colour, like lit plastic.
 - Borders 2px, solid or dashed. Hard drop shadows of 3px (`3px 3px 0 #0006`), never blurred.
 - Buttons: flat colour with a 3px darker "ledge" underneath (`box-shadow: 0 3px 0 var(--accent-deep)`).
 - Motion uses `steps()` timing (pixel-snappy), and respects reduced motion.

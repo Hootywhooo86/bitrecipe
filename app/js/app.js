@@ -5,6 +5,8 @@ import { amountText, itemText, minutesText } from './units.js';
 import { renderTrackMap, renderList, renderLegend, renderText, laneIndex, laneName, maxParallel, esc, renderCookRail } from './trackmap.js';
 import { PRESETS, TOKENS, applyTheme, contrastReport, fixContrast } from './theme.js';
 import { logoSvg } from './logo.js';
+import { CATEGORIES, categoryOf, shelves, categoryLabel } from './categories.js';
+import { foodIcon } from './food-art.js';
 import { resolveBoard, syncBoards } from './pinterest.js';
 import { buildList, listAsText, DEFAULT_PANTRY, PANTRY_AISLE } from './grocery.js';
 import { chef, flame, trophy } from './sprites.js';
@@ -246,7 +248,10 @@ function libraryView() {
   const fam = f === 'family';
   const pool = fam ? familyRecipes(db) : db.recipes;
   const list = pool.filter((r) => (!q || r.title.toLowerCase().includes(q) || r.ingredients.some((i) => i.item.toLowerCase().includes(q)))
-    && (fam || f === 'all' || (f === 'fav' ? r.fav : f === 'slow' ? methodOf(r) === 'slow cooker' : (r.tags || []).includes(f))));
+    && (fam || f === 'all' || (f === 'fav' ? r.fav : f === 'slow' ? methodOf(r) === 'slow cooker'
+      : f === 'quick' ? r.time?.total > 0 && r.time.total <= 30 : f === 'untried' ? !r.cooked
+      : f.startsWith('cat:') ? categoryOf(r) === f.slice(4) : (r.tags || []).includes(f))));
+  const shelf = fam ? [] : shelves(db.recipes);
   const tags = allTags();
   const hasFamily = (db.family?.books || []).length > 0;
   return `
@@ -271,13 +276,16 @@ function libraryView() {
     <div class="row" style="margin-bottom:14px">
       <input class="field grow" id="search" placeholder="Search recipes or ingredients…" value="${esc(session.search || '')}">
     </div>
+    ${shelf.length ? `<div class="shelf" role="list" aria-label="Categories">${shelf.map((c) => `<button class="shelftile${f === 'cat:' + c.key ? ' on' : ''}" role="listitem" data-filter="${f === 'cat:' + c.key ? 'all' : 'cat:' + c.key}">${foodIcon(c.key, 48)}<b>${esc(c.label.toUpperCase())}</b><span>${c.count}</span></button>`).join('')}</div>` : ''}
     <div class="chips filters">
-      ${[['all', 'ALL'], ['fav', '★ FAVES'], ...(pool.some((r) => methodOf(r) === 'slow cooker') || f === 'slow' ? [['slow', '🍲 SLOW COOKER']] : []), ...tags.map((t) => [t, t.toUpperCase()]), ...(hasFamily ? [['family', '👪 FAMILY']] : [])].map(([k, l]) => `<button class="fchip${f === k ? ' on' : ''}" data-filter="${esc(k)}">${esc(l)}</button>`).join('')}
+      ${[['all', 'ALL'], ['fav', '★ FAVES'], ...(pool.some((r) => methodOf(r) === 'slow cooker') || f === 'slow' ? [['slow', '🍲 SLOW COOKER']] : []),
+        ...(pool.some((r) => r.time?.total > 0 && r.time.total <= 30) || f === 'quick' ? [['quick', '⚡ 30 MIN OR LESS']] : []),
+        ...(pool.some((r) => r.cooked) && pool.some((r) => !r.cooked) || f === 'untried' ? [['untried', '✦ NOT COOKED YET']] : []), ...tags.map((t) => [t, t.toUpperCase()]), ...(hasFamily ? [['family', '👪 FAMILY']] : [])].map(([k, l]) => `<button class="fchip${f === k ? ' on' : ''}" data-filter="${esc(k)}">${esc(l)}</button>`).join('')}
     </div>
-    <div class="h">${fam ? 'FAMILY COOKBOOK' : f === 'all' ? 'COOKBOOK' : f === 'fav' ? 'FAVOURITES' : f === 'slow' ? 'SLOW COOKER' : esc(f.toUpperCase())} · ${list.length}</div>
+    <div class="h">${fam ? 'FAMILY COOKBOOK' : f === 'all' ? 'COOKBOOK' : f === 'fav' ? 'FAVOURITES' : f === 'slow' ? 'SLOW COOKER' : f === 'quick' ? '30 MIN OR LESS' : f === 'untried' ? 'NOT COOKED YET' : f.startsWith('cat:') ? esc(categoryLabel(f.slice(4)).toUpperCase()) : esc(f.toUpperCase())} · ${list.length}</div>
     ${list.length ? list.map((r) => `
       <div class="panel rcard" data-open="${esc(r._shared ? 'f:' + r.id : r.id)}">
-        ${r.photo ? photoTag(r, 'thumb') : '<div class="strip"></div>'}
+        ${r.photo ? photoTag(r, 'thumb') : `<div class="cattile" title="${esc(categoryLabel(categoryOf(r)))}">${foodIcon(categoryOf(r), 48)}</div>`}
         <div class="body">
           <h3>${esc(r.title)}</h3>
           <div class="meta">${srcBadge(r.source)}
@@ -485,7 +493,8 @@ function recipeView(r) {
       <div class="row" style="align-items:flex-start;gap:8px"><h1 class="rtitle grow">${esc(r.title)}</h1>${shared ? '' : `<button class="favbtn${r.fav ? ' on' : ''}" id="fav" aria-label="Favourite">${r.fav ? '★' : '☆'}</button>`}</div>
       ${shared ? '' : `<div class="rate">${starsHtml(r.rating, 'rstar')}${r.cooked ? `<span class="small muted">cooked ${r.cooked}×</span>` : ''}</div>`}
       ${shared ? `<p class="small muted" style="margin-bottom:6px">👪 Shared by <b>${esc(r._by || 'family')}</b> in ${esc(r._bookName)}</p>` : `
-      <div class="chips tagrow">${[...new Set([...SUGGESTED_TAGS, ...allTags()])].map((t) => `<button class="tchip${(r.tags || []).includes(t) ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}<button class="tchip add" id="newTag">+ tag</button>${collectionButton(r)}</div>`}
+      <div class="chips tagrow">${[...new Set([...SUGGESTED_TAGS, ...allTags()])].map((t) => `<button class="tchip${(r.tags || []).includes(t) ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}<button class="tchip add" id="newTag">+ tag</button>${collectionButton(r)}</div>
+      ${coursePicker(r)}`}
       <div class="stats">
         <div class="stat"><b>${r.time?.active ? minutesText(r.time.active) : '—'}</b><span>hands-on</span></div>
         <div class="stat"><b>${r.time?.total ? minutesText(r.time.total) : '—'}</b><span>total</span></div>
@@ -571,7 +580,14 @@ function recipeView(r) {
 }
 
 const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
-const SUGGESTED_TAGS = ['Dinner', 'Dessert', 'Breakfast', 'Quick', 'Baking', 'Snack'];
+// Meal types are categories now (see categories.js); tags are your own collections.
+const SUGGESTED_TAGS = ['Quick', 'Baking', 'Holiday'];
+
+function coursePicker(r) {
+  const cur = categoryOf(r), picked = !!r.course && r.course === cur;
+  return `<div class="coursepick"><div class="small muted">CATEGORY · ${picked ? 'your pick (tap it again to let Recipix guess)' : 'Recipix’s guess, tap to change'}</div>
+    <div class="courses">${CATEGORIES.map((c) => `<button class="course${c.key === cur ? ' on' : ''}${c.key === cur && !picked ? ' guess' : ''}" data-course="${c.key}" aria-pressed="${c.key === cur}">${foodIcon(c.key, 24)}<span>${esc(c.label)}</span></button>`).join('')}</div></div>`;
+}
 function allTags() {
   const seen = new Set();
   for (const r of db.recipes) for (const t of r.tags || []) seen.add(t);
@@ -728,7 +744,7 @@ function fridgeView() {
     </div>
     ${!have.size ? '<p class="small muted" style="text-align:center">Tick a few things in your kitchen and the best matches show up here.</p>' : results.length ? results.map(({ r, missing, need }) => `
       <div class="panel rcard fridgecard" data-open="${esc(r._shared ? 'f:' + r.id : r.id)}">
-        ${r.photo ? photoTag(r, 'thumb') : '<div class="strip"></div>'}
+        ${r.photo ? photoTag(r, 'thumb') : `<div class="cattile" title="${esc(categoryLabel(categoryOf(r)))}">${foodIcon(categoryOf(r), 48)}</div>`}
         <div class="body">
           <h3>${esc(r.title)}</h3>
           ${missing.length ? `<div class="small"><b style="color:var(--accent2)">Missing ${missing.length} of ${need}:</b> <span class="muted">${missing.slice(0, 6).map((i) => esc(i.item)).join(', ')}${missing.length > 6 ? '…' : ''}</span></div>` : '<div class="small" style="color:var(--good);font-weight:700">✓ You have everything!</div>'}
@@ -1764,6 +1780,11 @@ $app.addEventListener('click', async (e) => {
       return runAI({ prompt: ask, base, parent: r._shared ? undefined : r.id });
     }
     if (t.id === 'fav') { r.fav = !r.fav; save(); if (r.fav) toast('★ Added to favourites'); return rerender(); }
+    if (d.course) {
+      // tapping the guessed category pins it; tapping your pick again goes back to guessing
+      if (r.course === d.course) delete r.course; else r.course = d.course;
+      save(); return rerender();
+    }
     if (d.tag) { const tg = new Set(r.tags || []); tg.has(d.tag) ? tg.delete(d.tag) : tg.add(d.tag); r.tags = [...tg]; save(); return rerender(); }
     if (t.id === 'newTag') { const n = (prompt('New collection name (e.g. Holiday, Mum’s)') || '').trim().slice(0, 20); if (n) { r.tags = [...new Set([...(r.tags || []), n])]; save(); rerender(); } return; }
     if (t.id === 'toFamily') return shareFamily(r);
