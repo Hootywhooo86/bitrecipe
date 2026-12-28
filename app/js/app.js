@@ -251,7 +251,7 @@ function libraryView() {
   const hasFamily = (db.family?.books || []).length > 0;
   return `
   <header class="top">
-    <div class="brand">${logoSvg({ size: 36 })}<span class="word">Reci<i>pix</i></span></div>
+    <div class="brand">${logoSvg({ size: 44 })}<span class="word">Reci<i>pix</i></span></div>
     ${session.syncing ? '<span class="pill sync">⟳ PINTEREST</span>' : ''}
     <button class="icon-btn" data-go="#/settings" aria-label="Settings">${ico('gear', 24)}</button>
   </header>
