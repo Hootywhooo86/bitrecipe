@@ -308,7 +308,7 @@ async function oauth(req: Request, path: string): Promise<Response | null> {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
   const path = new URL(req.url).pathname;
-  const k = path.match(/\/(br_[0-9a-f]{64})\/?$/)?.[1] ?? req.headers.get("Authorization")?.match(/^Bearer\s+(br_[0-9a-f]{64})$/i)?.[1];
+  const k = path.match(/\/(br_[0-9a-f]{64})\/?$/)?.[1] ?? req.headers.get("Authorization")?.match(/^(?:Bearer\s+)?(?:https:\/\/\S+\/)?(br_[0-9a-f]{64})\/?\s*$/i)?.[1]; // the key, or the whole private address pasted into an AI's key box
   const auth = await oauth(req, path);
   if (auth) return auth;
   const signIn = (status = 401) => new Response(JSON.stringify({ error: "Connect Recipix first: More > Connect an AI." }), { status, headers: { ...HEADERS, "Content-Type": "application/json", "WWW-Authenticate": `Bearer resource_metadata="${BASE}/.well-known/oauth-protected-resource"` } });

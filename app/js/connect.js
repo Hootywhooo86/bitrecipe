@@ -8,7 +8,7 @@ import { linkSteps } from './parse.js';
 const BASE = `${FAMILY.url}/functions/v1/bitrecipe-connect`;
 const AIS = ['Muse', 'Grok', 'Grok Bot', 'Claude', 'Other'];
 const HOW = {
-  Muse: ['In Muse, open <b>Settings › Connectors › Add custom connector</b> and paste the address. No such button? Ask Muse in chat: “Add a custom connector to this MCP server” and paste it there.', 'Muse opens a Recipix page. Type the code and tap <b>ALLOW</b>.', 'For PC Express, connect Loblaw in Muse’s own connectors too.'],
+  Muse: ['Ask Muse in chat: “Add a custom connector to this MCP server, using a bearer token” and paste the address there.', 'Muse shows a <b>Secure credentials store</b> box. Paste the key under the address and save. The short codes other AIs use don’t work in that box.', 'For PC Express, connect Loblaw in Muse’s own connectors too.'],
   Grok: ['On <b>grok.com/connectors</b>, choose <b>New Connector › Custom</b> and paste the address. Leave any extra boxes as they are.', 'Grok opens a Recipix page. Type the code and tap <b>ALLOW</b>.'],
   'Grok Bot': ['Ask Grok Bot: “Add a custom MCP server named Recipix at” and paste the address, then approve.', 'Tap <b>Authorize</b>, type the code and tap <b>ALLOW</b>.'],
   Claude: ['In Claude, open <b>Settings › Connectors › Add custom connector</b> and paste the address.', 'Claude opens a Recipix page. Type the code and tap <b>ALLOW</b>.'],
@@ -17,7 +17,7 @@ const HOW = {
 const TRY = ['What can we make with what’s in my Recipix pantry?', 'Save those two recipes to Recipix.', 'Get my Recipix shopping list for those recipes and build a PC Express cart. Let me check it before you order.'];
 
 let c; // { db, save, toast, rerender, esc, aiToDraft, track }
-const ui = { cooking: null, ai: 'Muse', code: null, until: 0, key: null, list: null, error: null, busy: false, poll: 0 };
+const ui = { cooking: null, ai: 'Muse', code: null, until: 0, key: null, keyFor: null, list: null, error: null, busy: false, poll: 0 };
 export const initConnect = (ctx) => { c = ctx; };
 const onScreen = () => location.hash.startsWith('#/connect');
 const queue = () => (c.db.ideaQueue ||= []);
@@ -31,6 +31,11 @@ export function connectView() {
   const live = ui.code && Date.now() < ui.until;
   const ago = (t) => { const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
   const q = queue();
+  const keyed = ui.ai === 'Muse'; // Muse asks for a key instead of opening our sign-in page
+  const codeBox = live ? `<div class="cn-code" aria-label="Your code">${esc(ui.code)}</div><p class="hint">Works once, for 10 minutes. Only type it on the page your own AI opens.</p>` : '<button class="btn block" data-cn="code">GET A CODE</button>';
+  const secret = ui.key && ui.keyFor === ui.ai ? (keyed ? ui.key.split('/').pop() : ui.key) : null;
+  const keyBox = (label, cls) => (secret ? `<div class="row"><input class="field grow" readonly aria-label="${keyed ? 'Your key' : 'Private address'}" value="${esc(secret)}"><button class="btn alt" data-cn="copy" data-v="${esc(secret)}">COPY</button></div><p class="hint">Copy it now: it’s only shown once.</p>` : `<button class="${cls} block" data-cn="key">${label}</button>`)
+    + '<p class="hint">Treat it like a password: anyone who has it can use this connection.</p>';
   return `${top}<main class="cn">
     <div class="panel"><p>Talk over dinner with an AI like Muse or Grok, then say <b>“send that to Recipix”</b>. Recipes land here marked NEW.</p>
       <p class="small muted" style="margin-top:8px">A connected AI can add recipes, ideas and grocery items, and see your recipes, pantry and grocery list. It can’t change or delete recipes, or see your other 128bit apps.</p></div>
@@ -41,13 +46,12 @@ export function connectView() {
       <label class="lbl" for="cnUrl">1. Recipix’s address</label>
       <div class="row"><input class="field grow" id="cnUrl" readonly value="${BASE}/mcp"><button class="btn alt" data-cn="copy" data-v="${BASE}/mcp">COPY</button></div>
       <p class="small" style="margin:8px 0">${HOW[ui.ai][0]}</p>
-      <label class="lbl">2. Your code</label>
-      ${live ? `<div class="cn-code" aria-label="Your code">${esc(ui.code)}</div><p class="hint">Works once, for 10 minutes. Only type it on the page your own AI opens.</p>` : '<button class="btn block" data-cn="code">GET A CODE</button>'}
+      <label class="lbl">2. Your ${keyed ? 'key' : 'code'}</label>
+      ${keyed ? keyBox('MAKE A KEY', 'btn') : codeBox}
       <p class="small" style="margin:8px 0">${HOW[ui.ai][1]}</p>
       ${HOW[ui.ai][2] ? `<p class="small" style="margin:8px 0"><b>Groceries:</b> ${HOW[ui.ai][2]}</p>` : ''}
-      <details style="margin-top:10px"><summary class="small muted">My AI has no sign-in page</summary>
-        <p class="small" style="margin:8px 0">Make a private address and paste that instead. Anyone who has it can use this connection, so treat it like a password.</p>
-        ${ui.key ? `<div class="row"><input class="field grow" readonly aria-label="Private address" value="${esc(ui.key)}"><button class="btn alt" data-cn="copy" data-v="${esc(ui.key)}">COPY</button></div><p class="hint">Copy it now: it’s only shown once.</p>` : '<button class="btn ghost block" data-cn="key">MAKE A PRIVATE ADDRESS</button>'}
+      <details style="margin-top:10px"><summary class="small muted">${keyed ? 'Muse opened a Recipix page asking for a code' : 'My AI has no sign-in page'}</summary>
+        ${keyed ? `<div style="margin-top:8px">${codeBox}</div>` : `<p class="small" style="margin:8px 0">Make a private address and paste that instead.</p>${keyBox('MAKE A PRIVATE ADDRESS', 'btn ghost')}`}
       </details></div>
     <div class="panel"><div class="h">CONNECTED</div>
       ${ui.error ? `<div class="flag bad">${esc(ui.error)}</div>` : !ui.list ? '<p class="small muted">Checking…</p>' : ui.list.length ? ui.list.map((x) => `<div class="setrow"><div class="grow"><b>${esc(x.name)}</b><span class="small muted">${x.last_used ? `last used ${ago(x.last_used)}` : 'not used yet'}</span></div><button class="x pill" data-cn="off" data-id="${esc(x.id)}">✕ disconnect</button></div>`).join('') : '<p class="small muted">Nothing connected yet.</p>'}</div>
@@ -90,7 +94,7 @@ export async function connectClick(t) {
     t.disabled = true;
     const ai_name = ui.ai === 'Other' ? 'My AI' : ui.ai;
     if (cn === 'code') { ui.code = await api('rpc/bitrecipe_connect_pair', { method: 'POST', body: { ai_name } }); ui.until = Date.now() + 600e3; ui.list ||= []; watch(); return c.rerender(); }
-    if (cn === 'key') { ui.key = `${BASE}/${(await api('rpc/bitrecipe_connect_new', { method: 'POST', body: { ai_name } })).key}`; await refresh(); return c.rerender(); }
+    if (cn === 'key') { ui.key = `${BASE}/${(await api('rpc/bitrecipe_connect_new', { method: 'POST', body: { ai_name } })).key}`; ui.keyFor = ui.ai; await refresh(); return c.rerender(); }
   } catch (e) { t.disabled = false; c.toast(e.message); }
 }
 
