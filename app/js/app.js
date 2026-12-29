@@ -25,6 +25,7 @@ import { tabBar, moreView } from './nav.js';
 import { prepView, prepClick, cookLeftoverPanel, cookLeftoverClick } from './prep.js';
 import { pantryView, pantryClick, pantryHave, pantryFinishHtml, pantryUseUp, pantryBought } from './pantry.js';
 import { collectionsView, collectionsClick, collectionButton } from './collections.js';
+import { initConnect, connectView, connectClick, collectFromAIs } from './connect.js';
 import { initTogether, togetherView, togetherClick, togetherBanner, togetherButton } from './together.js';
 
 // ---------- storage ----------
@@ -98,6 +99,7 @@ async function runSync(manual = false) {
   try {
     const { pulled, pushed } = await syncNow(db, { save: store });
     await pushFeed(db).catch(() => {});
+    await collectFromAIs().catch(() => {});
     let famPulled = 0;
     try { await refreshBooks(db); famPulled = await pullBooks(db); } catch { /* family tables may not exist yet */ }
     if (adoptSharedList() && location.hash === '#/list') rerender();
@@ -501,7 +503,7 @@ function recipeView(r) {
     </div>
 
     ${r.needsReview ? `<div class="panel newbox">
-      <div class="h">📌 NEW FROM PINTEREST${r.source?.board ? ' · ' + esc(r.source.board).toUpperCase() : ''}</div>
+      <div class="h">${r.source?.via === 'connect' ? `✨ NEW FROM ${esc(r.source.askedBy || r.source.creator || 'YOUR AI').toUpperCase()}` : '📌 NEW FROM PINTEREST'}${r.source?.board ? ' · ' + esc(r.source.board).toUpperCase() : ''}</div>
       ${(r.reviewFlags || []).map((f) => `<div class="flag ${f.level}">${esc(f.text)}</div>`).join('')}
       <div class="row"><button class="btn good grow" id="looksGood">✓ LOOKS GOOD</button><button class="btn ghost grow" data-go="#/edit/${esc(r.id)}">✎ FIX IT</button></div>
     </div>` : ''}
@@ -1513,6 +1515,7 @@ function render() {
   else if (route === 'more') html = moreView();
   else if (route === 'collections' || route === 'c') html = collectionsView(route, arg, colCtx);
   else if (route === 'together') html = togetherView();
+  else if (route === 'connect') html = connectView();
   else if (route === 'settings') { html = settingsView(); if (!session.alerts) refreshAlerts(); }
   else if (route === 'r' && byId(arg)) { html = recipeView(byId(arg)); if (db.prefs.lastRecipe !== arg) { db.prefs.lastRecipe = arg; store(); } }
   else if (route === 'edit' && byId(arg)) {
@@ -1575,6 +1578,7 @@ $app.addEventListener('click', async (e) => {
   const r = route === 'r' ? byId(arg) : route === 'f' ? findFamilyRecipe(db, arg) : null;
   if (['collections', 'c', 'r'].includes(route) && await collectionsClick(t, d, colCtx)) return;
   if (d.tg) return togetherClick(t, r);
+  if (d.cn) return connectClick(t);
 
   if (route === 'pantry' && await pantryClick(t, d, pctx)) return;
   if ('back' in d) return history.length > 1 ? history.back() : go('#/');
@@ -2125,6 +2129,7 @@ if (Date.now() - (db.prefs.updateChecked || 0) > 6 * 3600000) setTimeout(() => c
 setTimeout(() => db.recipes.filter((r) => r.image && !r.photoFailed && (!r.photo || r.photoV !== PHOTO_VERSION)).slice(0, 8).forEach(ensurePhoto), 3000);
 
 initTogether({ db, save, toast, go, rerender, esc, award, celebrate, renderText, laneName, ctxFor, startTimer });
+initConnect({ db, save, toast, rerender, esc, aiToDraft, touchList });
 render();
 
 // ---------- computer extras: paste or drop a recipe anywhere ----------

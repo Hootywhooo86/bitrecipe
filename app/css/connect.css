@@ -1,0 +1,7 @@
+/* CONNECT AN AI (#/connect) */
+.cn .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.cn-code { font-family: var(--px); font-size: 34px; letter-spacing: 4px; text-align: center; padding: 12px; color: var(--accent2); background: var(--bg); border: 2px dashed var(--accent2); user-select: all; }
+.cn-say { padding: 10px 12px; margin-top: 8px; background: var(--bg); border: 2px solid var(--edge); border-left: 5px solid var(--accent2); font-size: 14px; }
+.cn summary { cursor: pointer; padding: 6px 0; }
+.cn .chip { color: var(--ink); min-height: 40px; padding: 5px 12px; }
+.cn .chip.on { background: var(--accent2); color: var(--on-accent2); border-color: var(--accent2); }
