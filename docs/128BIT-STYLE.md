@@ -1,6 +1,6 @@
 # The 128bit look
 
-bitrecipe is the reference for every 128bit app. "128-bit" means detailed pixel
+Recipix (formerly bitrecipe) is the reference for every 128bit app. "128-bit" means detailed pixel
 art in the style of late 16/32-bit console games: fine pixels with shading and
 outlines, not chunky 8-bit blocks. Copy these rules (and the files listed) into
 other 128bit projects.
@@ -18,10 +18,18 @@ other 128bit projects.
 - Don't use Press Start 2P or other 8-bit block fonts.
 
 ## Pixel art
-- **Logos are 32×32 pixels**, sprites 14–20 px wide, drawn as text maps (one letter per
-  pixel) and rendered as SVG `<rect>`s with `shape-rendering="crispEdges"`, so they stay sharp at any size.
-- Every sprite has a **dark outline** (`O`), a **base colour**, a **shade** (`D`/`E`) on the
-  lower right, a **highlight** (`H`) on the upper left and a 1–2 px **white shine** (`L`).
+- **Logos are 64×64 pixels**: fine enough that forms read as lit and rounded, not blocky.
+  Sprites stay 14–20 px wide. Both are drawn as text maps (one letter per pixel) and
+  rendered as SVG with `shape-rendering="crispEdges"`, so they stay sharp at any size.
+- Shade like late-console sprites (the Recipix logo is the example, `app/js/logo.js`):
+  - **Ramps of 4–6 steps per material**, lit from the upper left, with a 1–2 px white shine.
+  - **Hue-shift the ramp**: shadows move toward purple/blue, highlights toward warm
+    yellow. Never darken by mixing in plain black.
+  - **Selective outlines**: each part is outlined in its own darkest colour, not one black line.
+    Inner lines between overlapping parts use the far part's deep shade.
+  - **Hand anti-aliasing**: outline pixels that touch a shape only at a corner take a
+    softer step of the ramp, so curves read smooth without blurring.
+  - No dithering unless one more ramp step can't do the job.
 - Colours come from the theme tokens. Shades are mixed from them, so art follows whatever
   colours the user picks:
   `color-mix(in srgb, var(--accent-deep) 60%, black)` for deep shade,
@@ -29,7 +37,16 @@ other 128bit projects.
   Keep a plain hex fallback for each letter for exported PNGs (icons, share cards).
 - See `app/js/logo.js` (logo + tokens) and `app/js/sprites.js` (chef, flame, trophy).
 
+## Food icons
+- 24×24, drawn from lit shapes by `scripts/food-art.py` into `app/js/food-art.js` (re-run after
+  changing a shape). Same rules as the logo. Food keeps its real colours whatever the theme
+  (an egg is yellow); the tiles and wells around it follow the theme.
+
 ## UI chrome
+- Windows (`app/css/hd.css`): shaded in flat bands (light strip on top, darker base), a 2px inner
+  highlight top-left, a 4px dark base, corners stepped twice (4px then 2px) with the outline
+  following the step, and a 3px hard shadow that steps too.
+- Buttons get a lighter top band over their base colour, like lit plastic.
 - Borders 2px, solid or dashed. Hard drop shadows of 3px (`3px 3px 0 #0006`), never blurred.
 - Buttons: flat colour with a 3px darker "ledge" underneath (`box-shadow: 0 3px 0 var(--accent-deep)`).
 - Motion uses `steps()` timing (pixel-snappy), and respects reduced motion.

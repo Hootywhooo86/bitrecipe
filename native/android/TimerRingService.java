@@ -106,7 +106,7 @@ public class TimerRingService extends Service {
             .setSmallIcon(R.drawable.ic_stat_bitrecipe)
             .setColor(0xFFFF5D5D)
             .setContentTitle("⏱ " + label + " is done!")
-            .setContentText(recipe == null ? "bitrecipe" : recipe)
+            .setContentText(recipe == null ? "Recipix" : recipe)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

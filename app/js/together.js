@@ -217,7 +217,7 @@ function leave() {
 }
 
 function share(d) {
-  const text = `👪 I’m cooking ${d.recipe.title} in bitrecipe — come help! Open bitrecipe › Cook together and join code ${d.code} (${bookName(d.book)}).`;
+  const text = `👪 I’m cooking ${d.recipe.title} in Recipix — come help! Open Recipix › Cook together and join code ${d.code} (${bookName(d.book)}).`;
   if (navigator.share) navigator.share({ title: 'Cook together', text }).catch(() => {});
   else navigator.clipboard?.writeText(text).then(() => c.toast('Invite copied'), () => c.toast(text));
 }

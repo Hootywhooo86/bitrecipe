@@ -3,7 +3,7 @@
     android:id="@+id/bw_root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:padding="12dp" android:background="@drawable/bitrecipe_widget_bg">
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:text="BITRECIPE TIMERS" android:textColor="#FFCC33" android:textSize="11sp" android:textStyle="bold" android:letterSpacing="0.1" />
+        android:text="RECIPIX TIMERS" android:textColor="#FFCC33" android:textSize="11sp" android:textStyle="bold" android:letterSpacing="0.1" />
     <TextView android:id="@+id/bw_empty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"
         android:text="No timers running. Tap to open bitrecipe." android:textColor="#B8B8D0" android:textSize="13sp" />
     <LinearLayout android:id="@+id/bw_row1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal" android:visibility="gone">

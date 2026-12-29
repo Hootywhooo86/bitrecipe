@@ -1,0 +1,77 @@
+/* =====================================================================
+   128-bit detail pass (loaded last, layers over app.css)
+   Late-console UI windows: shading in flat bands (a lighter strip at the
+   top, a darker base at the bottom), 2px inner highlight top-left and a
+   thicker dark base, corners that step in twice like pixel-rounded
+   windows, and the shaded food icons from food-art.js on the category
+   shelf and recipe cards. Theme tokens only, so every palette repaints it.
+   ===================================================================== */
+:root {
+  /* corners stepped twice (4px then 2px), no shadow */
+  --round: polygon(4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px,
+    100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px),
+    calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px), 0 4px, 2px 4px, 2px 2px, 4px 2px);
+  /* the same, plus its 3px hard shadow (stepped too) */
+  --round-sh: polygon(4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px,
+    100% 5px, calc(100% + 1px) 5px, calc(100% + 1px) 7px, calc(100% + 3px) 7px, calc(100% + 3px) calc(100% - 1px),
+    calc(100% + 1px) calc(100% - 1px), calc(100% + 1px) calc(100% + 1px), calc(100% - 1px) calc(100% + 1px), calc(100% - 1px) calc(100% + 3px),
+    7px calc(100% + 3px), 7px calc(100% + 1px), 5px calc(100% + 1px), 5px 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px),
+    2px calc(100% - 4px), 0 calc(100% - 4px), 0 4px, 2px 4px, 2px 2px, 4px 2px);
+  /* the edge colour as a 2x2 pixel in each corner, so the outline steps round the corner */
+  --corner-px: linear-gradient(var(--edge) 0 0) left top / 2px 2px no-repeat, linear-gradient(var(--edge) 0 0) right top / 2px 2px no-repeat,
+    linear-gradient(var(--edge) 0 0) left bottom / 2px 2px no-repeat, linear-gradient(var(--edge) 0 0) right bottom / 2px 2px no-repeat;
+  /* window body in flat bands: light strip, mid strip, body, dark base */
+  --win-bands: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, white) 0 16px, color-mix(in srgb, var(--panel) 96%, white) 16px 32px,
+    var(--panel) 32px calc(100% - 8px), color-mix(in srgb, var(--panel) 86%, black) calc(100% - 8px));
+  --hl2: color-mix(in srgb, white 14%, transparent);
+}
+html[data-light="1"] { --hl2: color-mix(in srgb, white 80%, transparent); }
+
+/* ---------- windows ---------- */
+.panel { background: var(--corner-px), var(--win-bands); clip-path: var(--round-sh);
+  box-shadow: 3px 3px 0 var(--drop), inset 2px 2px 0 var(--hl2), inset -2px 0 0 var(--lo), inset 0 -4px 0 var(--lo); }
+.panel.rcard { background: var(--corner-px), var(--win-bands); }
+.top { background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 55%, var(--bg)) 0 50%, color-mix(in srgb, var(--panel) 38%, var(--bg)) 50%);
+  box-shadow: inset 0 2px 0 var(--hl), inset 0 -2px 0 var(--lo), 0 2px 0 var(--lo); }
+.tabbar { background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, white) 0 4px, var(--panel) 4px); }
+
+/* ---------- buttons: a lighter top band over the base, like lit plastic ---------- */
+.btn:not(.ai):not(.ghost) { background-image: linear-gradient(180deg, color-mix(in srgb, white 18%, transparent) 0 46%, transparent 46%); }
+.btn.ghost, .icon-btn { background-image: linear-gradient(180deg, color-mix(in srgb, white 7%, transparent) 0 46%, transparent 46%); }
+.btn { text-shadow: 1px 1px 0 color-mix(in srgb, black 30%, transparent); }
+.btn.alt, .btn.good, .btn.ai { text-shadow: 1px 1px 0 color-mix(in srgb, white 30%, transparent); }
+
+/* ---------- category shelf ---------- */
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; margin: 0 0 16px; }
+.shelftile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 9px; min-width: 0;
+  border: 2px solid var(--edge); color: var(--ink); background: var(--corner-px), var(--win-bands); clip-path: var(--round);
+  box-shadow: inset 2px 2px 0 var(--hl2), inset 0 -4px 0 var(--lo); transition: transform 60ms steps(2); }
+.shelftile svg { width: 48px; height: 48px; filter: drop-shadow(0 2px 0 color-mix(in srgb, black 40%, transparent)); }
+.shelftile b { font-family: var(--px); font-weight: 400; font-size: 13px; letter-spacing: .5px; line-height: 1.1; text-align: center;
+  text-shadow: 1px 1px 0 var(--txt-sh); overflow-wrap: anywhere; }
+.shelftile span { position: absolute; top: 5px; right: 7px; font: 400 13px/1 var(--px); color: var(--muted); }
+.shelftile.on { border-color: var(--accent2); background: var(--corner-px), color-mix(in srgb, var(--accent2) 16%, var(--panel));
+  box-shadow: inset 2px 2px 0 var(--bev-hi), inset 0 -4px 0 var(--accent2-deep); }
+.shelftile.on span { color: var(--accent2); }
+.shelftile:active { transform: translateY(2px); }
+
+/* ---------- recipe cards: the category icon in a recessed well ---------- */
+.rcard .cattile { width: 72px; flex-shrink: 0; display: grid; place-items: center; align-self: stretch;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--ink) 4%, transparent) 0 25%, transparent 0 50%) 0 0 / 4px 4px,
+    color-mix(in srgb, var(--bg) 70%, var(--panel));
+  box-shadow: inset -2px 0 0 var(--edge), inset 2px 2px 0 var(--well); }
+.rcard .cattile svg { width: 48px; height: 48px; filter: drop-shadow(0 2px 0 color-mix(in srgb, black 40%, transparent)); }
+
+/* ---------- category picker on a recipe ---------- */
+.coursepick { margin: 10px 0 4px; }
+.coursepick .small { font-size: 12px; }
+.courses { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.course { display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border: 2px dashed var(--edge); background: var(--bg);
+  color: var(--muted); font: 600 13px/1.2 system-ui, -apple-system, Roboto, sans-serif; clip-path: var(--notch); }
+.course svg { flex-shrink: 0; }
+.course.on { border-style: solid; border-color: var(--accent2); color: var(--ink); background: color-mix(in srgb, var(--accent2) 16%, var(--panel));
+  box-shadow: inset 2px 2px 0 var(--hl2), inset 0 -2px 0 var(--lo); }
+.course.on.guess { border-style: dashed; }
+.course:active { transform: translateY(2px); }
+
+html.calm .shelftile:active, html.calm .course:active { transform: none; }

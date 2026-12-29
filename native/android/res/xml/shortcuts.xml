@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Long-press the bitrecipe icon for these. -->
+<!-- Long-press the Recipix icon for these. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="list" android:enabled="true" android:icon="@drawable/sc_list"
         android:shortcutShortLabel="@string/sc_list" android:shortcutLongLabel="@string/sc_list_long">

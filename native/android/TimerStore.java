@@ -112,7 +112,7 @@ public class TimerStore {
             .setSmallIcon(R.drawable.ic_stat_bitrecipe)
             .setColor(0xFFFF5D5D)
             .setContentTitle("⏱ " + (label == null ? "Timer" : label))
-            .setContentText((recipe == null ? "bitrecipe" : recipe) + " · rings at " + android.text.format.DateFormat.getTimeFormat(ctx).format(new java.util.Date(at)))
+            .setContentText((recipe == null ? "Recipix" : recipe) + " · rings at " + android.text.format.DateFormat.getTimeFormat(ctx).format(new java.util.Date(at)))
             .setWhen(at)
             .setShowWhen(true)
             .setUsesChronometer(true)

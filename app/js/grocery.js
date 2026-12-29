@@ -86,5 +86,5 @@ export function buildList(recipes, entries, manual = [], system = 'orig', pantry
 }
 
 export function listAsText(sections, checked) {
-  return sections.filter((s) => s.aisle !== PANTRY_AISLE).map((s) => `${s.aisle.toUpperCase()}\n` + s.lines.map((l) => `${checked[l.key] ? '☑' : '☐'} ${l.amount ? l.amount + ' ' : ''}${l.item}`).join('\n')).join('\n\n') + '\n\n— made with bitrecipe';
+  return sections.filter((s) => s.aisle !== PANTRY_AISLE).map((s) => `${s.aisle.toUpperCase()}\n` + s.lines.map((l) => `${checked[l.key] ? '☑' : '☐'} ${l.amount ? l.amount + ' ' : ''}${l.item}`).join('\n')).join('\n\n') + '\n\n— made with Recipix';
 }

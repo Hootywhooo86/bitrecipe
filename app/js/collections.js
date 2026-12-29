@@ -115,7 +115,7 @@ function bookView(c, ctx) {
         ${c.desc ? `<p class="cover-desc">${esc(c.desc)}</p>` : ''}
         <div class="cover-stats"><span>${plural(rs.length, 'RECIPE').toUpperCase()}</span>${mins ? `<span>⏱ ${minutesText(mins)}</span>` : ''}${faves ? `<span>★ ${faves}</span>` : ''}</div>
       </div>
-      <div class="cover-foot"><span>bitrecipe</span><span>COOKBOOK CARTRIDGE</span></div>
+      <div class="cover-foot"><span>Recipix</span><span>COOKBOOK CARTRIDGE</span></div>
     </section>
     <div class="row" style="margin-bottom:10px">
       <button class="btn alt grow" data-colshare>🖼 IMAGE</button>
@@ -378,7 +378,7 @@ export async function collectionImage(c, ctx) {
   for (const t of chips) { const w = g.measureText(t).width + 36; pxBox(g, cx, ty - 44, w + 12, 62, C.bg, C.outline); g.fillStyle = C.accent2; g.fillText(t, cx + 24, ty); cx += w + 28; }
   // foot of the cartridge
   g.fillStyle = C.outline; g.font = `30px Pixel, monospace`;
-  g.fillText('bitrecipe', lx, y + coverH - 26);
+  g.fillText('Recipix', lx, y + coverH - 26);
   const tag = 'COOKBOOK CARTRIDGE';
   g.fillText(tag, PAD + inner - 6 * U - g.measureText(tag).width, y + coverH - 26);
 
@@ -419,9 +419,9 @@ export async function collectionImage(c, ctx) {
   g.fillStyle = C.edge; g.fillRect(PAD, y, inner, 4);
   if (logo) g.drawImage(logo, PAD, y + 30, 72, 72);
   g.fillStyle = C.ink; g.font = `50px Pixel, monospace`;
-  g.fillText('bitrecipe', PAD + 92, y + 82);
+  g.fillText('Recipix', PAD + 92, y + 82);
   g.fillStyle = C.muted; g.font = `28px ${sans}`;
-  const tail = 'a cookbook made with bitrecipe';
+  const tail = 'a cookbook made with Recipix';
   g.fillText(tail, W - PAD - g.measureText(tail).width, y + 78);
   return cv.toDataURL('image/png');
 }
@@ -431,7 +431,7 @@ async function shareImage(c, ctx) {
   try {
     const png = await collectionImage(c, ctx);
     const name = fileName(c, '.png');
-    if (ctx.BitNative) { await ctx.BitNative.shareImage({ base64: png.split(',')[1], name, title: c.name, text: `${c.name} — a bitrecipe cookbook` }); return; }
+    if (ctx.BitNative) { await ctx.BitNative.shareImage({ base64: png.split(',')[1], name, title: c.name, text: `${c.name} — a Recipix cookbook` }); return; }
     const blob = await (await fetch(png)).blob();
     const file = new File([blob], name, { type: 'image/png' });
     if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: c.name }); return; }
@@ -476,7 +476,7 @@ export async function cookbookHtml(c, ctx) {
   };
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(c.name)} · bitrecipe cookbook</title>
+<title>${esc(c.name)} · Recipix cookbook</title>
 <style>
 ${font ? `@font-face{font-family:Pixel;src:url(${font}) format('woff2');size-adjust:135%}` : ''}
 :root{--bg:${C.bg};--panel:${C.panel};--edge:${C.edge};--ink:${C.ink};--muted:${C.muted};--accent:${C.accent};--accent2:${C.accent2};--cc:${C.cover};--cchi:${C.coverHi};--cclo:${C.coverLo};--out:${C.outline};--px:Pixel,ui-monospace,monospace}
@@ -539,11 +539,11 @@ h2{font-size:34px;line-height:1.1}
   <h1>${esc(c.name)}</h1>
   ${c.desc ? `<p class="desc">${esc(c.desc)}</p>` : ''}
   <span class="stat">${plural(rs.length, 'RECIPE').toUpperCase()}</span>${mins ? `<span class="stat">⏱ ${minutesText(mins)}</span>` : ''}
-</div><div class="cfoot"><span>bitrecipe</span><span>COOKBOOK CARTRIDGE</span></div></header>
+</div><div class="cfoot"><span>Recipix</span><span>COOKBOOK CARTRIDGE</span></div></header>
 <nav class="panel" id="contents"><div class="tochead"><h3>CONTENTS</h3><button class="print" onclick="print()">🖨 PRINT</button></div>
 <ol class="toc">${rs.map((r, k) => `<li><span class="num">${String(k + 1).padStart(2, '0')}</span><a href="#r${k + 1}">${esc(r.title)}</a><span class="t">${r.time?.total ? minutesText(r.time.total) : ''}</span></li>`).join('')}</ol></nav>
 ${rs.map(recipeHtml).join('\n')}
-<footer class="foot">${logo}<span>made with bitrecipe · ${new Date().toLocaleDateString()}</span></footer>
+<footer class="foot">${logo}<span>made with Recipix · ${new Date().toLocaleDateString()}</span></footer>
 </div></body></html>`;
 }
 

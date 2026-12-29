@@ -208,7 +208,7 @@ public class BitNativePlugin extends Plugin {
         Long at = call.getLong("at");
         if (id == null || at == null) { call.reject("id and at are required"); return; }
         String label = call.getString("label", "Timer");
-        String recipe = call.getString("recipe", "bitrecipe");
+        String recipe = call.getString("recipe", "Recipix");
         Context ctx = getContext();
         TimerReceiver.ensureChannel(ctx);
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -255,7 +255,7 @@ public class BitNativePlugin extends Plugin {
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
-        send.putExtra(Intent.EXTRA_SUBJECT, call.getString("title", "bitrecipe"));
+        send.putExtra(Intent.EXTRA_SUBJECT, call.getString("title", "Recipix"));
         Intent chooser = Intent.createChooser(send, call.getString("title", "Share"));
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(chooser);
@@ -347,7 +347,7 @@ public class BitNativePlugin extends Plugin {
     @PermissionCallback
     private void micResult(PluginCall call) {
         if (getPermissionState("microphone") == PermissionState.GRANTED) beginVoice(call);
-        else call.reject("bitrecipe needs the microphone to hear “next”.");
+        else call.reject("Recipix needs the microphone to hear “next”.");
     }
 
     private void beginVoice(PluginCall call) {

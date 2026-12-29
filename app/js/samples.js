@@ -10,7 +10,7 @@ export const SAMPLES = [
     servings: 24,
     servingsLabel: 'cookies',
     time: { active: 25, total: 70 },
-    source: { platform: 'web', creator: 'bitrecipe test kitchen', url: '' },
+    source: { platform: 'web', creator: 'Recipix test kitchen', url: '' },
     equipment: ['2 mixing bowls', 'Hand or stand mixer', '2 baking trays', 'Wire rack'],
     lanes: [
       { id: 'A', name: 'Dry bowl' },

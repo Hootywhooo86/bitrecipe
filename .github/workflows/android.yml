@@ -50,11 +50,11 @@ jobs:
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v0.1.{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
-          name: bitrecipe ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v0.1.{0}', github.run_number) }}
+          name: Recipix ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v0.1.{0}', github.run_number) }}
           make_latest: true
           files: bitrecipe-debug.apk
           body: |
-            bitrecipe for Android and Windows. Sign in with the same 128bit account on both and everything syncs.
+            Recipix (formerly bitrecipe) for Android and Windows. Sign in with the same 128bit account on both and everything syncs.
 
             **Android:** download `bitrecipe-debug.apk` below on your phone, open it, and allow "install unknown apps" when Android asks.
 
@@ -63,7 +63,7 @@ jobs:
 
             Always-newest download: https://github.com/${{ github.repository }}/releases/latest/download/bitrecipe-debug.apk
 
-            Installs over any bitrecipe from v0.1.10 on and keeps your recipes. (Test builds v0.1.9 and older appear as a separate app; move recipes with Settings › Backup.)
+            Installs over any bitrecipe or Recipix from v0.1.10 on and keeps your recipes. (Test builds v0.1.9 and older appear as a separate app; move recipes with Settings › Backup.)
 
             This is a debug (test) build, not a Play Store build.
 

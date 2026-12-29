@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connect to bitrecipe</title><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Connect to Recipix</title><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://wvflpwtaszpstmjpkrhu.supabase.co; base-uri 'none'; form-action 'none'">
 <style>
 @font-face { font-family: Pixel; src: url(app/fonts/Jersey10.woff2) format('woff2'); size-adjust: 135%; }
@@ -19,12 +19,12 @@ button:disabled { opacity: .5; }
 small { display: block; margin-top: 14px; color: #a3a0b8; } [hidden] { display: none; }
 </style></head><body><main>
 <img src="app/logo.svg" alt="">
-<h1>CONNECT TO BITRECIPE</h1>
+<h1>CONNECT TO RECIPIX</h1>
 <form id="f" hidden>
-  <p>An AI app at <b id="who"></b> wants to use your bitrecipe cookbook. It will be able to:</p>
+  <p>An AI app at <b id="who"></b> wants to use your Recipix cookbook. It will be able to:</p>
   <ul><li>add recipes, dish ideas and grocery items</li><li>see your recipes, pantry and grocery list</li></ul>
   <p>It can’t change or delete your recipes, or see any other 128bit app.</p>
-  <label for="code">Type the code from bitrecipe<br>(More › Connect an AI)</label>
+  <label for="code">Type the code from Recipix<br>(More › Connect an AI)</label>
   <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-EFGH" required>
   <button id="go">ALLOW</button>
   <small>Only go on if you just started this from your own AI app. Otherwise, close this page.</small>
@@ -37,7 +37,7 @@ const q = new URLSearchParams(location.search), $ = (id) => document.getElementB
 const say = (t) => { $('msg').textContent = t; $('msg').hidden = !t; };
 let back = null;
 try { const u = new URL(q.get('redirect_uri')); if (u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname))) back = u; } catch { /* no address */ }
-if (!back || q.get('response_type') !== 'code' || q.get('code_challenge_method') !== 'S256' || !q.get('code_challenge') || !q.get('client_id')) say('Open this page from your AI app: add bitrecipe as a custom connector there, and it brings you here.');
+if (!back || q.get('response_type') !== 'code' || q.get('code_challenge_method') !== 'S256' || !q.get('code_challenge') || !q.get('client_id')) say('Open this page from your AI app: add Recipix as a custom connector there, and it brings you here.');
 else { $('who').textContent = back.host; $('f').hidden = false; $('code').focus(); }
 $('f').onsubmit = async (e) => {
   e.preventDefault(); say(''); $('go').disabled = true;

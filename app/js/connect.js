@@ -1,6 +1,6 @@
 // Connect an AI (#/connect): lets Grok, Muse, Claude... save recipes here.
 // Server side: supabase/functions/bitrecipe-connect and supabase/bitrecipe-connect.sql.
-// This file also collects what an AI left for us: dish ideas (bitrecipe's own AI
+// This file also collects what an AI left for us: dish ideas (Recipix's own AI
 // chef writes them up) and grocery items.
 import { api, callFunction, signedIn, FAMILY } from './account.js';
 import { linkSteps } from './parse.js';
@@ -8,13 +8,13 @@ import { linkSteps } from './parse.js';
 const BASE = `${FAMILY.url}/functions/v1/bitrecipe-connect`;
 const AIS = ['Muse', 'Grok', 'Grok Bot', 'Claude', 'Other'];
 const HOW = {
-  Muse: ['In Muse, open <b>Settings › Connectors › Add custom connector</b> and paste the address. No such button? Ask Muse in chat: “Add a custom connector to this MCP server” and paste it there.', 'Muse opens a bitrecipe page. Type the code and tap <b>ALLOW</b>.', 'For PC Express, connect Loblaw in Muse’s own connectors too.'],
-  Grok: ['On <b>grok.com/connectors</b>, choose <b>New Connector › Custom</b> and paste the address. Leave any extra boxes as they are.', 'Grok opens a bitrecipe page. Type the code and tap <b>ALLOW</b>.'],
-  'Grok Bot': ['Ask Grok Bot: “Add a custom MCP server named bitrecipe at” and paste the address, then approve.', 'Tap <b>Authorize</b>, type the code and tap <b>ALLOW</b>.'],
-  Claude: ['In Claude, open <b>Settings › Connectors › Add custom connector</b> and paste the address.', 'Claude opens a bitrecipe page. Type the code and tap <b>ALLOW</b>.'],
-  Other: ['Find custom connectors (also called MCP servers) in your AI’s settings and paste the address.', 'When a bitrecipe page opens, type the code and tap <b>ALLOW</b>.'],
+  Muse: ['In Muse, open <b>Settings › Connectors › Add custom connector</b> and paste the address. No such button? Ask Muse in chat: “Add a custom connector to this MCP server” and paste it there.', 'Muse opens a Recipix page. Type the code and tap <b>ALLOW</b>.', 'For PC Express, connect Loblaw in Muse’s own connectors too.'],
+  Grok: ['On <b>grok.com/connectors</b>, choose <b>New Connector › Custom</b> and paste the address. Leave any extra boxes as they are.', 'Grok opens a Recipix page. Type the code and tap <b>ALLOW</b>.'],
+  'Grok Bot': ['Ask Grok Bot: “Add a custom MCP server named Recipix at” and paste the address, then approve.', 'Tap <b>Authorize</b>, type the code and tap <b>ALLOW</b>.'],
+  Claude: ['In Claude, open <b>Settings › Connectors › Add custom connector</b> and paste the address.', 'Claude opens a Recipix page. Type the code and tap <b>ALLOW</b>.'],
+  Other: ['Find custom connectors (also called MCP servers) in your AI’s settings and paste the address.', 'When a Recipix page opens, type the code and tap <b>ALLOW</b>.'],
 };
-const TRY = ['What can we make with what’s in my bitrecipe pantry?', 'Save those two recipes to bitrecipe.', 'Get my bitrecipe shopping list for those recipes and build a PC Express cart. Let me check it before you order.'];
+const TRY = ['What can we make with what’s in my Recipix pantry?', 'Save those two recipes to Recipix.', 'Get my Recipix shopping list for those recipes and build a PC Express cart. Let me check it before you order.'];
 
 let c; // { db, save, toast, rerender, esc, aiToDraft, track }
 const ui = { cooking: null, ai: 'Muse', code: null, until: 0, key: null, list: null, error: null, busy: false, poll: 0 };
@@ -32,13 +32,13 @@ export function connectView() {
   const ago = (t) => { const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
   const q = queue();
   return `${top}<main class="cn">
-    <div class="panel"><p>Talk over dinner with an AI like Muse or Grok, then say <b>“send that to bitrecipe”</b>. Recipes land here marked NEW.</p>
+    <div class="panel"><p>Talk over dinner with an AI like Muse or Grok, then say <b>“send that to Recipix”</b>. Recipes land here marked NEW.</p>
       <p class="small muted" style="margin-top:8px">A connected AI can add recipes, ideas and grocery items, and see your recipes, pantry and grocery list. It can’t change or delete recipes, or see your other 128bit apps.</p></div>
     ${q.length ? `<div class="panel"><div class="h">✨ IDEAS TO WRITE UP · ${q.length}</div>${q.map((i) => `<div class="setrow"><div class="grow"><b>${esc(i.title)}</b><span class="small muted">${i.error ? esc(i.error) : ui.cooking === i.id ? 'The AI chef is writing it…' : 'Waiting'}</span></div><button class="x pill" data-cn="drop" data-id="${esc(i.id)}">✕ remove</button></div>`).join('')}
       ${ui.cooking ? '' : '<button class="btn ghost block" data-cn="retry" style="margin-top:10px">✨ WRITE THEM NOW</button>'}</div>` : ''}
     <div class="panel"><div class="h">🔌 ADD ONE</div>
       <div class="chips">${AIS.map((a) => `<button class="chip ${ui.ai === a ? 'on' : ''}" data-cn="ai" data-v="${a}">${a}</button>`).join('')}</div>
-      <label class="lbl" for="cnUrl">1. bitrecipe’s address</label>
+      <label class="lbl" for="cnUrl">1. Recipix’s address</label>
       <div class="row"><input class="field grow" id="cnUrl" readonly value="${BASE}/mcp"><button class="btn alt" data-cn="copy" data-v="${BASE}/mcp">COPY</button></div>
       <p class="small" style="margin:8px 0">${HOW[ui.ai][0]}</p>
       <label class="lbl">2. Your code</label>

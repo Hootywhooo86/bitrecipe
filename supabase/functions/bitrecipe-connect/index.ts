@@ -1,4 +1,4 @@
-// bitrecipe connector: an MCP server so other AIs (Grok, Muse, Claude...) can
+// Recipix connector: an MCP server so other AIs (Grok, Muse, Claude...) can
 // add recipes, look at the cookbook and pantry, and work out a shopping list.
 //
 // Two ways to connect, both started in the app (More > Connect an AI):
@@ -25,11 +25,11 @@ const send = (status: number, body: unknown) => new Response(JSON.stringify(body
 class Say extends Error {} // a message the AI may pass on to the person
 
 const TROUBLE: Record<string, string> = {
-  BR_KEY: "This bitrecipe address has been disconnected or is wrong. Make a new one in bitrecipe: More > Connect an AI.",
-  BR_CODE: "That code isn't right, or it has run out. Get a new one in bitrecipe: More > Connect an AI.",
+  BR_KEY: "This Recipix address has been disconnected or is wrong. Make a new one in Recipix: More > Connect an AI.",
+  BR_CODE: "That code isn't right, or it has run out. Get a new one in Recipix: More > Connect an AI.",
   BR_REQUEST: "The AI app sent an incomplete request. Start again from the AI app.",
-  BR_LIMIT: "That's a lot for one day. bitrecipe will accept more tomorrow.",
-  BR_FULL: "bitrecipe has a pile of things waiting. Open the app so it can catch up, then try again.",
+  BR_LIMIT: "That's a lot for one day. Recipix will accept more tomorrow.",
+  BR_FULL: "Recipix has a pile of things waiting. Open the app so it can catch up, then try again.",
 };
 async function rpc(name: string, args: Obj) {
   const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -41,7 +41,7 @@ async function rpc(name: string, args: Obj) {
   const msg = String(body?.message ?? "");
   for (const [code, text] of Object.entries(TROUBLE)) if (msg.includes(code)) throw new Say(text);
   console.error("rpc", name, res.status, msg);
-  throw new Say(/^(Send|That recipe)/.test(msg) ? msg : "bitrecipe had a problem. Try again in a minute.");
+  throw new Say(/^(Send|That recipe)/.test(msg) ? msg : "Recipix had a problem. Try again in a minute.");
 }
 
 // ---------- amounts ----------
@@ -78,7 +78,7 @@ const num = (v: unknown) => { const n = typeof v === "string" ? parseFloat(v) : 
 const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const newId = (p: string) => p + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 
-// What the AI sent -> the exact shape bitrecipe stores.
+// What the AI sent -> the exact shape Recipix stores.
 function toRecipe(x: Obj, via: string): Obj {
   const title = str(x?.title, 100);
   const ingredients = arr(x?.ingredients).slice(0, 60).map((i) => {
@@ -156,10 +156,10 @@ const L = (items: Obj, description: string, maxItems: number) => ({ type: "array
 const O = (properties: Obj, required: string[] = []) => ({ type: "object", properties, required });
 const READ = { readOnlyHint: true, openWorldHint: false }, ADD = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const TOOLS = [
-  { name: "list_recipes", title: "List saved recipes", annotations: READ, description: "Recipes in the person's bitrecipe cookbook: id, title, time, rating, main ingredients. Check this before suggesting dishes, to avoid repeats and learn their taste.", inputSchema: O({ search: S("Only recipes whose title, tags or ingredients contain this") }) },
+  { name: "list_recipes", title: "List saved recipes", annotations: READ, description: "Recipes in the person's Recipix cookbook: id, title, time, rating, main ingredients. Check this before suggesting dishes, to avoid repeats and learn their taste.", inputSchema: O({ search: S("Only recipes whose title, tags or ingredients contain this") }) },
   { name: "get_recipe", title: "Read a recipe", annotations: READ, description: "One saved recipe in full, with the cook's own notes.", inputSchema: O({ id: S("Recipe id from list_recipes") }, ["id"]) },
   { name: "get_pantry", title: "See the pantry", annotations: READ, description: "What food the person has at home. Use it to suggest dishes that use things up.", inputSchema: O({}) },
-  { name: "save_recipes", title: "Save recipes to bitrecipe", annotations: ADD, description: "Save 1-5 complete recipes you and the person agreed on. Use when they say things like 'send that to bitrecipe'. Write real amounts and clear steps. They appear in the app marked NEW for a quick check. Returns the new ids.",
+  { name: "save_recipes", title: "Save recipes to Recipix", annotations: ADD, description: "Save 1-5 complete recipes you and the person agreed on. Use when they say things like 'send that to Recipix'. Write real amounts and clear steps. They appear in the app marked NEW for a quick check. Returns the new ids.",
     inputSchema: O({ recipes: L(O({
       title: S("Dish name"), servings: N("How many it serves"), servings_label: S("servings, cookies, bowls..."), active_minutes: N("Hands-on minutes"), total_minutes: N("Start to finish, in minutes"),
       equipment: L({ type: "string" }, "Main equipment", 12),
@@ -167,11 +167,11 @@ const TOOLS = [
       ingredients: L(O({ item: S("Ingredient name only, e.g. 'garlic'"), qty: N("Amount as a number, e.g. 1.5"), unit: S("One of: " + UNITS.filter(Boolean).join(", ") + ". Leave out for counted things like eggs."), prep: S("e.g. 'minced'"), to_taste: { type: "boolean", description: "True for seasoning with no amount" } }, ["item"]), "All ingredients", 60),
       steps: L(O({ text: S("One instruction. Name ingredients, but not their amounts: the app fills those in and scales them."), track: S("Which track this happens on"), joins: L({ type: "string" }, "Tracks combined into this one at this step", 2), timer_minutes: N("If the step takes a set time"), timer_label: S("e.g. 'Simmer sauce'"), hands_off: { type: "boolean", description: "True for baking, resting, simmering" } }, ["text"]), "In cooking order", 40),
       tips: L({ type: "string" }, "Short useful tips", 5) }, ["title", "servings", "ingredients", "steps"]), "The recipes", 5) }, ["recipes"]) },
-  { name: "request_recipes", title: "Ask bitrecipe's AI chef", annotations: ADD, description: "Send 1-5 dish ideas and let bitrecipe's own AI chef write the recipes. They get written the next time the person opens bitrecipe. Use when they want to see what bitrecipe comes up with. If they want to shop for it now, use save_recipes instead.",
+  { name: "request_recipes", title: "Ask Recipix's AI chef", annotations: ADD, description: "Send 1-5 dish ideas and let Recipix's own AI chef write the recipes. They get written the next time the person opens Recipix. Use when they want to see what Recipix comes up with. If they want to shop for it now, use save_recipes instead.",
     inputSchema: O({ ideas: L(O({ title: S("Dish name"), description: S("What was agreed: flavours, ingredients to use or avoid, method, time"), servings: N("How many it serves") }, ["title", "description"]), "The ideas", 5) }, ["ideas"]) },
-  { name: "get_shopping_list", title: "What to buy", annotations: READ, description: "What still needs buying for the given recipes, after taking off what's in the pantry. Use it before filling a cart at a grocery store such as PC Express. With no recipes given, uses the person's current bitrecipe grocery list.",
+  { name: "get_shopping_list", title: "What to buy", annotations: READ, description: "What still needs buying for the given recipes, after taking off what's in the pantry. Use it before filling a cart at a grocery store such as PC Express. With no recipes given, uses the person's current Recipix grocery list.",
     inputSchema: O({ recipes: L(O({ id: S("Recipe id"), servings: N("Servings to shop for; the recipe's own if left out") }, ["id"]), "Recipes to shop for", 20) }) },
-  { name: "add_to_grocery_list", title: "Add to the grocery list", annotations: ADD, description: "Add items to the person's bitrecipe grocery list. They show up when the app next syncs.", inputSchema: O({ items: L({ type: "string" }, "e.g. '2 L milk'", 40) }, ["items"]) },
+  { name: "add_to_grocery_list", title: "Add to the grocery list", annotations: ADD, description: "Add items to the person's Recipix grocery list. They show up when the app next syncs.", inputSchema: O({ items: L({ type: "string" }, "e.g. '2 L milk'", 40) }, ["items"]) },
 ];
 
 async function run(name: string, a: Obj, k: string): Promise<string> {
@@ -180,19 +180,19 @@ async function run(name: string, a: Obj, k: string): Promise<string> {
     const via = await rpc("ping", { k });
     const recipes = list.map((x) => toRecipe(x, via));
     await rpc("add", { k, recipes });
-    return `Saved to bitrecipe:\n${recipes.map((r) => `- ${r.title} (id: ${r.id})`).join("\n")}\nThey'll show up in the app, marked NEW, at its next sync. For groceries, call get_shopping_list with these ids.`;
+    return `Saved to Recipix:\n${recipes.map((r) => `- ${r.title} (id: ${r.id})`).join("\n")}\nThey'll show up in the app, marked NEW, at its next sync. For groceries, call get_shopping_list with these ids.`;
   }
   if (name === "request_recipes") {
     const items = arr(a.ideas).slice(0, 5).map((i) => ({ title: str(i?.title, 100), desc: str(i?.description, 450), servings: num(i?.servings) ? Math.min(50, Math.round(num(i.servings)!)) : null })).filter((i) => i.title);
     if (!items.length) throw new Say("Send at least one idea with a title.");
     await rpc("inbox", { k, item_kind: "idea", items });
-    return `Sent ${items.length} idea${items.length > 1 ? "s" : ""} to bitrecipe's AI chef. Tell the person to open bitrecipe: it writes the recipes then.`;
+    return `Sent ${items.length} idea${items.length > 1 ? "s" : ""} to Recipix's AI chef. Tell the person to open Recipix: it writes the recipes then.`;
   }
   if (name === "add_to_grocery_list") {
     const items = arr(a.items).slice(0, 40).map((t) => ({ text: str(t, 100) })).filter((t) => t.text);
     if (!items.length) throw new Say("Say what to add.");
     await rpc("inbox", { k, item_kind: "grocery", items });
-    return `Added ${items.length} item${items.length > 1 ? "s" : ""}. They'll show up when bitrecipe next syncs.`;
+    return `Added ${items.length} item${items.length > 1 ? "s" : ""}. They'll show up when Recipix next syncs.`;
   }
   const d: Obj = await rpc("read", { k });
   const recipes = arr(d.recipes);
@@ -220,7 +220,7 @@ async function run(name: string, a: Obj, k: string): Promise<string> {
     if (!picks.length && !extras.length) throw new Say("The grocery list is empty. Give recipe ids to shop for.");
     return shoppingList(d, picks, extras);
   }
-  throw new Say("bitrecipe doesn't have that tool.");
+  throw new Say("Recipix doesn't have that tool.");
 }
 
 async function handle(m: Obj, k: string): Promise<Obj | null> {
@@ -229,8 +229,8 @@ async function handle(m: Obj, k: string): Promise<Obj | null> {
   const ok = (result: unknown) => ({ jsonrpc: "2.0", id: m.id, result });
   if (m.method === "initialize") {
     const want = m.params?.protocolVersion;
-    return ok({ protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "bitrecipe", title: "bitrecipe", version: "1.0.0" },
-      instructions: "bitrecipe is the person's own cookbook app. Talk over what they'd like to eat, checking list_recipes and get_pantry. When they choose, save_recipes. If they want to shop, call get_shopping_list and fill a cart with your grocery connection (e.g. PC Express). Never check out without their approval." });
+    return ok({ protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "recipix", title: "Recipix", version: "1.0.0" },
+      instructions: "Recipix (formerly called bitrecipe) is the person's own cookbook app. Talk over what they'd like to eat, checking list_recipes and get_pantry. When they choose, save_recipes. If they want to shop, call get_shopping_list and fill a cart with your grocery connection (e.g. PC Express). Never check out without their approval." });
   }
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: TOOLS });
@@ -242,7 +242,7 @@ async function handle(m: Obj, k: string): Promise<Obj | null> {
       return ok({ content: [{ type: "text", text }] });
     } catch (e) {
       console.log(JSON.stringify({ fn: "bitrecipe-connect", tool, ok: false, ms: Date.now() - t0, error: (e as Error).message.slice(0, 160) }));
-      return ok({ content: [{ type: "text", text: e instanceof Say ? e.message : "bitrecipe had a problem. Try again in a minute." }], isError: true });
+      return ok({ content: [{ type: "text", text: e instanceof Say ? e.message : "Recipix had a problem. Try again in a minute." }], isError: true });
     }
   }
   return { jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } };
@@ -262,7 +262,7 @@ function redirectsOf(clientId: string): string[] | null {
 const oauthFail = (error: string, error_description: string, status = 400) => send(status, { error, error_description });
 async function oauth(req: Request, path: string): Promise<Response | null> {
   if (req.method === "GET" && /\/\.well-known\/oauth-protected-resource(\/mcp)?$/.test(path)) {
-    return send(200, { resource: `${BASE}/mcp`, authorization_servers: [BASE], bearer_methods_supported: ["header"], resource_name: "bitrecipe" });
+    return send(200, { resource: `${BASE}/mcp`, authorization_servers: [BASE], bearer_methods_supported: ["header"], resource_name: "Recipix" });
   }
   if (req.method === "GET" && /\/\.well-known\/(openid-configuration|oauth-authorization-server)$/.test(path)) {
     return send(200, { issuer: BASE, authorization_endpoint: APPROVE_PAGE, token_endpoint: `${BASE}/token`, registration_endpoint: `${BASE}/register`, response_types_supported: ["code"], response_modes_supported: ["query"],
@@ -303,7 +303,7 @@ Deno.serve(async (req) => {
   const k = path.match(/\/(br_[0-9a-f]{64})\/?$/)?.[1] ?? req.headers.get("Authorization")?.match(/^Bearer\s+(br_[0-9a-f]{64})$/i)?.[1];
   const auth = await oauth(req, path);
   if (auth) return auth;
-  const signIn = (status = 401) => new Response(JSON.stringify({ error: "Connect bitrecipe first: More > Connect an AI." }), { status, headers: { ...HEADERS, "Content-Type": "application/json", "WWW-Authenticate": `Bearer resource_metadata="${BASE}/.well-known/oauth-protected-resource"` } });
+  const signIn = (status = 401) => new Response(JSON.stringify({ error: "Connect Recipix first: More > Connect an AI." }), { status, headers: { ...HEADERS, "Content-Type": "application/json", "WWW-Authenticate": `Bearer resource_metadata="${BASE}/.well-known/oauth-protected-resource"` } });
   if (!k) return /\/(mcp|bitrecipe-connect)\/?$/.test(path) ? signIn() : send(404, { error: "Nothing here." });
   if (req.method !== "POST") return new Response(null, { status: 405, headers: { ...HEADERS, Allow: "POST" } });
   if (Number(req.headers.get("content-length") ?? 0) > 400_000) return send(413, { error: "Too big" });

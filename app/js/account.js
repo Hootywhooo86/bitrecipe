@@ -101,7 +101,7 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const msg = json?.message || '';
-    if (/bitrecipe_items|bitrecipe_push|does not exist|schema cache/i.test(msg)) throw new Error('The 128bit server isn’t set up for bitrecipe yet (run supabase/bitrecipe-sync.sql).');
+    if (/bitrecipe_items|bitrecipe_push|does not exist|schema cache/i.test(msg)) throw new Error('The 128bit server isn’t set up for Recipix yet (run supabase/bitrecipe-sync.sql).');
     throw new Error(friendly(res.status, json));
   }
   return json;
