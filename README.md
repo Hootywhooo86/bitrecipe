@@ -82,7 +82,7 @@ Imported recipes get their tracks guessed from phrases like "meanwhile", "in a s
 
 ### Logo
 
-`app/logo.svg` (source: `app/js/logo.js`) is a 16×16 pixel pot whose two steam lanes merge into one yellow bit: the Track Map in miniature. `npm run icons` renders it into the Android icons and splash screens in `assets/`.
+`app/logo.svg` (source: `app/js/logo.js`) is Chef Tomato, a 64×64 smiling tomato in a chef's hat with three loose pixels around it. `npm run icons` renders it into the Android icons and splash screens in `assets/`.
 
 ### Getting the APK
 
