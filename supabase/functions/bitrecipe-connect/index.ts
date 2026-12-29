@@ -265,9 +265,17 @@ async function oauth(req: Request, path: string): Promise<Response | null> {
     return send(200, { resource: `${BASE}/mcp`, authorization_servers: [BASE], bearer_methods_supported: ["header"], resource_name: "Recipix" });
   }
   if (req.method === "GET" && /\/\.well-known\/(openid-configuration|oauth-authorization-server)$/.test(path)) {
-    return send(200, { issuer: BASE, authorization_endpoint: APPROVE_PAGE, token_endpoint: `${BASE}/token`, registration_endpoint: `${BASE}/register`, response_types_supported: ["code"], response_modes_supported: ["query"],
+    return send(200, { issuer: BASE, authorization_endpoint: `${BASE}/authorize`, token_endpoint: `${BASE}/token`, registration_endpoint: `${BASE}/register`, response_types_supported: ["code"], response_modes_supported: ["query"],
       grant_types_supported: ["authorization_code"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"], scopes_supported: ["recipes"], authorization_response_iss_parameter_supported: true,
       subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"], jwks_uri: `${BASE}/jwks` });
+  }
+  // Some AI apps (Muse) need every sign-in address on one domain, so this one
+  // passes the browser on to the approval page. The page is fixed on purpose
+  // (never taken from the request) and the query is copied exactly as it came.
+  if (req.method === "GET" && path.endsWith("/bitrecipe-connect/authorize")) {
+    const to = new URL(APPROVE_PAGE);
+    to.search = new URL(req.url).search;
+    return new Response(null, { status: 302, headers: { ...HEADERS, Location: to.toString() } });
   }
   if (req.method === "GET" && path.endsWith("/jwks")) return send(200, { keys: [] });
   if (req.method !== "POST") return null;
