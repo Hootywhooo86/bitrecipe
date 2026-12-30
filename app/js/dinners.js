@@ -1,12 +1,14 @@
 // BUDGET DINNERS (#/dinners, #/dinners/prices, #/dinners/cart)
 //
 // DINNERS: say what you fancy, a budget and your food rules; the AI suggests
-//   dinners that share ingredients. Nothing is saved until you tap GOOD.
-// PRICES: a price book for any shop. Prices come from a connected AI (Rocky and
-//   PC Express), a photo of a flyer / shelf / shop app, or typed in by hand.
+//   dinners that share ingredients, built around this week's real deals at your
+//   shops, then prices the basket. Nothing is saved until you tap GOOD.
+// PRICES: a price book for any shop. Prices come from this week's flyers and
+//   Walmart's online shop (looked up by our server), a photo of a flyer / shelf /
+//   shop app, typed in by hand, or a connected AI.
 //   The AI planner's own guesses are always shown apart and never added in.
-// CART: asks a connected AI to fill a real cart, then shows what's in it. The
-//   app never orders anything.
+// SHOP: a list for each shop. Optionally a connected AI can fill a real cart,
+//   which then shows here. The app never orders anything.
 //
 // Saved: db.dinner (the plan and rules), db.prices { itemKey: { store: {…} } },
 // db.shopReq (what the connected AI may do right now), db.cart (last cart seen).
@@ -21,7 +23,7 @@ import { esc } from './trackmap.js';
 
 let c; // { db, save, rerender, toast, go, byId, aiToDraft, planDays, addToList, pantrySet, pantryHave, listPool, openExternal, sync, track }
 export const initDinners = (ctx) => { c = ctx; };
-const ui = { busy: null, since: 0, open: {}, line: null, read: null, reading: false, readStore: null, error: null, note: null, cancel: 0 };
+const ui = { busy: null, since: 0, open: {}, line: null, read: null, reading: false, readStore: null, error: null, note: null, cancel: 0, edits: {}, sure: false, phase: '' };
 
 const STORES = [
   { id: 'nofrills', name: 'No Frills', re: /no ?-?frills/i, find: (q) => `https://www.nofrills.ca/en/search?search-bar=${q}`, home: 'https://www.nofrills.ca/' },
@@ -66,17 +68,20 @@ const NOT_PROTEIN = /\b(broth|stock|bouillon|sauce|seasoning|green beans?|bean s
 // ---------- state ----------
 function D() {
   const d = (c.db.dinner ||= {});
-  d.want ||= []; d.slots ||= []; d.ratings ||= {}; d.past ||= []; d.force ||= {};
+  d.want ||= []; d.slots ||= []; d.ratings ||= {}; d.past ||= []; d.force ||= {}; d.ideas ||= []; d.later ||= []; d.gone ||= [];
   d.budget ??= 100; d.nights ??= 5; d.family ??= 4; d.style ||= 'new'; d.favN ??= 2;
   const r = (d.rules ||= {});
   r.allergy ||= []; r.other ??= ''; r.never ??= ''; r.protein ||= {}; r.veg ??= 0; r.minutes ??= 0; r.kids ??= false; r.cook ||= [];
-  d.store ||= 'nofrills'; d.stores ||= ['nofrills', 'walmart', 'superstore']; d.custom ||= [];
+  d.store ||= 'nofrills'; d.stores ||= ['nofrills', 'walmart', 'superstore', 'costco']; d.area ??= ''; d.mode ||= 'mix'; d.custom ||= [];
   return d;
 }
 const book = () => (c.db.prices ||= {});
 const allStores = () => [...STORES, ...D().custom];
 const storeBy = (id) => allStores().find((s) => s.id === id) || { id, name: id };
 const mine = () => D().stores.map(storeBy);
+const MIX = 'mix';
+const shopName = (id) => (id === MIX ? 'the cheapest mix' : storeBy(id).name);
+const usual = () => (D().mode === MIX ? MIX : D().store); // whose prices the budget is held against
 const linkFor = (s, item) => { const q = encodeURIComponent(item); return s.find ? s.find(q) : flyers(q); };
 const uid = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -146,20 +151,23 @@ export function costOf(need, e) {
   if (!e?.price) return null;
   if (e.kg) return need.g ? { total: (e.price * need.g) / 1000, packs: 1, approx: true } : null; // sold by weight, weight unknown
   let packs = 1;
+  const unsure = !e.size && !!(need.g || need.ml || need.n > 1); // pack size not given: assume one is enough
   if (e.size) {
     const u = e.unit || '';
     const have = MASS[u] ? ['g', e.size * MASS[u]] : VOL[u] ? ['ml', e.size * VOL[u]] : ['n', e.size];
     if (need[have[0]] && !(have[0] === 'n' && (need.g || need.ml))) packs = Math.max(1, Math.ceil(need[have[0]] / have[1] - 0.05));
   }
-  return { total: e.price * Math.min(packs, 30), packs: Math.min(packs, 30), approx: false };
+  return { total: e.price * Math.min(packs, 30), packs: Math.min(packs, 30), approx: unsure };
 }
-const entryAt = (key, store) => { const e = book()[key]?.[store]; return e?.price ? e : null; };
-const costAt = (l, store) => { const e = entryAt(l.key, store); const k = costOf(l.need, e); return k && { ...k, e, store, old: Date.now() - e.at > WEEK }; };
+const entryAt = (key, store) => { const e = book()[key]?.[store]; return e?.price && !(e.until && Date.parse(e.until) < Date.now()) ? e : null; };
+const costAt = (l, store) => {
+  if (store === MIX) return D().stores.map((x) => costAt(l, x)).filter(Boolean).sort((a, b) => a.total - b.total)[0] || null;
+  const e = entryAt(l.key, store); const k = costOf(l.need, e); return k && { ...k, e, store, old: Date.now() - e.at > WEEK }; };
 function setPrice(name, store, p, lines) {
   const n = norm(name);
   const key = lines?.find((l) => norm(l.item) === n || norm(l.label) === n)?.key || keyOf(name) || n;
   if (!key) return null;
-  (book()[key] ||= {})[store] = { price: p.price, size: p.size || null, unit: p.unit || '', kg: !!p.kg, product: p.product || '', code: p.code || '', src: p.src, at: Date.now() };
+  (book()[key] ||= {})[store] = { price: p.price, size: p.size || null, unit: p.unit || '', kg: !!p.kg, product: p.product || '', code: p.code || '', src: p.src, at: Date.now(), ...(p.until ? { until: p.until } : {}), ...(p.note ? { note: p.note } : {}) };
   return key;
 }
 function totals(lines, store) {
@@ -183,9 +191,9 @@ export function bestMix(lines, stores, home) {
 // ---------- screens ----------
 export function dinnersView(tab) {
   const t = ['prices', 'cart'].includes(tab) ? tab : 'plan';
-  const d = D(), lines = basket(), good = d.slots.filter((s) => s.state === 'good').length, sum = totals(lines, d.store);
-  const tabs = [['plan', 'DINNERS', d.slots.length ? `${good}/${d.slots.length}` : ''], ['prices', 'PRICES', sum.buy.length ? `${sum.priced}/${sum.buy.length}` : ''], ['cart', 'CART', c.db.cart?.items?.length || '']];
-  return `<header class="top"><button class="icon-btn" data-go="#/plan" aria-label="Back to the meal plan">◀</button><div class="title">BUDGET DINNERS</div></header>
+  const d = D(), lines = basket(), good = d.slots.filter((s) => s.state === 'good').length, sum = totals(lines, usual());
+  const tabs = [['plan', 'DINNERS', d.slots.length ? `${good}/${d.slots.length}` : ''], ['prices', 'PRICES', sum.buy.length ? `${sum.priced}/${sum.buy.length}` : ''], ['cart', 'SHOP', c.db.cart?.items?.length || '']];
+  return `<header class="top"><button class="icon-btn" data-go="#/plan" aria-label="Back to the meal plan">◀</button><div class="title">BUDGET DINNERS${d.slots.length || c.db.cart ? `<small class="dn-head">${[sum.priced ? `${cash(sum.sum)} of ${cash(+d.budget)}` : '', c.db.cart?.total ? `cart ${cash(c.db.cart.total)}` : '', d.slots.length ? `${good} of ${d.slots.length} good` : ''].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</div></header>
   <main class="dn">
     <div class="seg-ctl">${tabs.map(([k, n, b]) => `<button data-dn="tab" data-v="${k}" class="${t === k ? 'on' : ''}">${n}${b ? ` <i>${b}</i>` : ''}</button>`).join('')}</div>
     ${t === 'plan' ? planTab(d, lines, sum, good) : t === 'prices' ? pricesTab(d, lines, sum) : cartTab(d, lines)}
@@ -205,12 +213,16 @@ function planTab(d, lines, sum, good) {
       <div class="chips" style="margin-top:10px">${d.want.map((w) => `<button class="chip on" data-dn="unwant" data-v="${esc(w)}" aria-label="Remove ${esc(w)}">${esc(w)} ✕</button>`).join('')}${CRAVE.filter((w) => !d.want.includes(w)).map((w) => chip(false, 'want', w, '+ ' + w)).join('')}</div>
     </div>
     <div class="panel"><div class="dn-nums">${numBox('budget', 'BUDGET $', d.budget, 5, 2000)}${numBox('nights', 'DINNERS', d.nights, 1, 7)}${numBox('family', 'PEOPLE', d.family, 1, 20)}</div>
+      <label class="lbl">My shops</label><div class="chips">${STORES.slice(0, 7).map((s) => chip(d.stores.includes(s.id), 'store', s.id, s.name)).join('')}</div>
+      <div class="row" style="margin-top:10px"><label class="grow small" for="dnArea">First 3 characters of your postal code<span class="small muted" style="display:block">Finds your local flyers. That’s all that gets sent.</span></label><input class="field dn-area" id="dnArea" data-dnf="area" maxlength="7" autocapitalize="characters" autocomplete="off" placeholder="T5J" value="${esc(d.area)}"></div>
+      <div class="seg-ctl" style="margin-top:12px">${[[MIX, 'CHEAPEST MIX OF SHOPS'], ['one', 'ONE SHOP']].map(([k, n]) => `<button data-dn="mode" data-v="${k}" class="${d.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      ${d.mode === 'one' ? `<select class="field" data-dnf="store" aria-label="Which shop" style="width:100%;margin-top:8px">${mine().map((s) => `<option value="${esc(s.id)}" ${s.id === d.store ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
       <div class="seg-ctl" style="margin-top:12px">${[['new', 'ALL NEW'], ['fav', 'START WITH FAVOURITES']].map(([k, n]) => `<button data-dn="style" data-v="${k}" class="${d.style === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <p class="hint">${d.style === 'new' ? 'Nothing from your cookbook or past plans.' : favs ? `Uses up to <input class="field dn-in" type="number" min="1" max="7" data-dnf="favN" value="${d.favN}" aria-label="How many favourites"> of your ${favs} favourite${favs === 1 ? '' : 's'}, then new ideas.` : 'You have no favourites yet. Tap the star on a recipe to add one.'}</p>
       <button class="morerow dn-rules" data-dn="open" data-v="rules" aria-expanded="${!!ui.open.rules}"><span class="grow"><b>FOOD RULES</b><span class="small muted">${esc(bits.join(' · ') || 'Allergies, dislikes, proteins, equipment')}</span></span><span>${ui.open.rules ? '▲' : '▼'}</span></button>
       ${ui.open.rules ? rulesForm(r) : ''}
-      ${busy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">PLANNING… <b id="dnClock">0</b> S</span><button class="btn ghost" data-dn="cancel" style="margin-top:8px">CANCEL</button></div>`
-        : `<button class="btn ai block" data-dn="plan" style="margin-top:12px">${!d.slots.length ? '✨ PLAN MY DINNERS' : good === d.slots.length ? '✨ PLAN A NEW WEEK' : good ? '✨ REPLACE THE ONES NOT RATED GOOD' : '✨ PLAN AGAIN'}</button>`}
+      ${busy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small"><span id="dnPhase">${esc(ui.phase || 'PLANNING')}</span>… <b id="dnClock">0</b> S</span><button class="btn ghost" data-dn="cancel" style="margin-top:8px">CANCEL</button></div>`
+        : `<button class="btn ai block" data-dn="plan" style="margin-top:12px">${!d.slots.length ? `✨ FIND DINNERS FOR $${d.budget}` : good === d.slots.length ? '✨ PLAN A NEW WEEK' : good ? '✨ REPLACE THE ONES NOT RATED GOOD' : '✨ PLAN AGAIN'}</button>`}
       ${ui.error ? `<div class="flag bad" style="margin-top:10px">${esc(ui.error)}</div>` : ''}
     </div>
     ${ui.note ? `<div class="flag warn">${esc(ui.note)}</div>` : ''}
@@ -218,14 +230,18 @@ function planTab(d, lines, sum, good) {
     ${d.slots.length ? `
       <div class="panel dn-sum"><div class="row"><b class="px grow">${good} OF ${d.slots.length} GOOD</b><b class="px">${cash(sum.sum)}</b></div>
         <div class="quest"><i style="width:${Math.round((good / d.slots.length) * 100)}%"></i></div>
-        <p class="small">${sum.priced ? `Real ${esc(storeBy(d.store).name)} prices for <b>${sum.priced} of ${sum.buy.length}</b> items${sum.approx ? ', some approx by weight' : ''}${sum.old ? `, ${sum.old} over a week old` : ''}.` : `No real prices for ${esc(storeBy(d.store).name)} yet.`} Budget ${cash(+d.budget)}.</p>
+        <p class="small">${sum.priced ? `Real prices at ${esc(shopName(usual()))} for <b>${sum.priced} of ${sum.buy.length}</b> items${sum.approx ? ', some approx' : ''}${sum.old ? `, ${sum.old} over a week old` : ''}.` : 'No real prices yet.'} Budget ${cash(+d.budget)}.</p>
         ${sum.left.length ? `<p class="small muted">Not priced: ${sum.left.length}.${sum.guess ? ` The AI’s rough guess for ${sum.left.length - sum.unguessed} of those is about $${Math.round(sum.guess)}, not counted above.` : ''}</p>` : ''}
         ${sum.sum > d.budget ? `<div class="flag bad">Over budget by ${cash(sum.sum - d.budget)}.</div>` : sum.sum + sum.guess > d.budget ? '<div class="flag warn">This could go over budget once everything is priced.</div>' : ''}
-        <button class="btn alt block" data-dn="tab" data-v="prices">💲 GET PRICES AND COMPARE SHOPS</button></div>
+        ${sum.sum + sum.guess <= d.budget && sum.priced && !sum.unguessed ? `<div class="flag good">Fits your budget${sum.left.length ? ', counting the rough guesses' : ` with ${cash(d.budget - sum.sum)} to spare`}.</div>` : ''}
+        ${sum.left.length ? checkButton() : ''}
+        <button class="btn alt block" data-dn="tab" data-v="prices">💲 COMPARE SHOPS</button></div>
       ${d.slots.map((s) => slotCard(s, lines, d)).join('')}
       ${homeList(lines)}
-      ${good ? `<button class="btn block" data-dn="tolist">🛒 ADD ${good === d.slots.length ? 'THEM' : `THE ${good} GOOD ONE${good > 1 ? 'S' : ''}`} TO MY GROCERY LIST</button>` : ''}` : ''}`;
+      ${good ? `<button class="btn block" data-dn="tolist">🛒 ADD ${good === d.slots.length ? 'THEM' : `THE ${good} GOOD ONE${good > 1 ? 'S' : ''}`} TO MY GROCERY LIST</button>` : ''}` : ''}
+    ${ideasPanel(d)}`;
 }
+const checkButton = () => (ui.busy === 'check' ? `<p class="px small" style="margin-top:10px">CHECKING SHOPS… <b id="dnClock">0</b> S</p>` : `<button class="btn block" data-dn="check" ${ui.busy ? 'disabled' : ''}>🔍 CHECK MY SHOPS FOR PRICES</button>`);
 const covers = (s, w) => { const a = norm(s.covers), b = norm(w); return (!!a && (a === b || a.includes(b) || b.includes(a))) || norm(s.title).includes(b.replace(/s$/, '')); };
 function homeList(lines) {
   const at = lines.filter((l) => l.home);
@@ -233,7 +249,7 @@ function homeList(lines) {
 }
 function slotCard(s, lines, d) {
   let cost = 0, open = 0;
-  for (const l of lines.filter((x) => !x.home && x.from.includes(s.title))) { const k = costAt(l, d.store); if (k) cost += k.total / l.from.length; else open++; }
+  for (const l of lines.filter((x) => !x.home && x.from.includes(s.title))) { const k = costAt(l, usual()); if (k) cost += k.total / l.from.length; else open++; }
   const busy = ui.busy === s.id;
   return `<div class="panel dn-slot${s.state === 'good' ? ' good' : ''}"><div class="row"><b class="grow">${s.rid ? `<a href="#/r/${esc(s.rid)}">${esc(s.title)}</a>` : esc(s.title)}</b>${s.fav ? '<span class="tag">FAVOURITE</span>' : s.state === 'good' ? '<span class="tag">SAVED</span>' : ''}</div>
     <p class="small">${esc(s.desc || '')}</p>
@@ -257,6 +273,7 @@ function rulesForm(r) {
     <label class="lbl">Cooking with (none picked = anything)</label><div class="chips">${COOK.map((k) => chip(r.cook.includes(k), 'cook', k)).join('')}</div>
     <div class="dn-nums" style="margin-top:12px">${numBox('veg', 'VEGGIE NIGHTS', r.veg, 0, 7)}${numBox('minutes', 'MAX MINUTES', r.minutes || '', 0, 600)}</div>
     <label class="row small" style="gap:8px;margin-top:10px"><input type="checkbox" data-dnf="kids" ${r.kids ? 'checked' : ''}> Kid-friendly</label>
+    ${D().gone.length ? `<button class="pill" data-dn="ungone" style="margin-top:12px">↺ allow the ${D().gone.length} idea${D().gone.length > 1 ? 's' : ''} I said never to</button>` : ''}
     ${bad.length ? `<label class="lbl">Not good (tap to allow again)</label><div class="chips">${bad.map((b) => chip(false, 'forgive', norm(b.t), b.t + ' ↺')).join('')}</div>` : ''}
   </div>`;
 }
@@ -277,8 +294,11 @@ function pricesTab(d, lines, sum) {
         <label class="lbl">My usual shop ★</label><select class="field" data-dnf="store">${stores.map((s) => `<option value="${esc(s.id)}" ${s.id === d.store ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
     </div>
     <div class="panel"><div class="h">GET REAL PRICES</div>
-      <button class="btn alt block" data-dn="askprices">🔌 ASK MY AI FOR ${esc(storeBy(d.store).name.toUpperCase())} PRICES</button>
-      ${waiting ? sayBox('Check my Recipix request and send me the prices.', `Waiting for ${waiting.items.length} price${waiting.items.length > 1 ? 's' : ''} from ${storeBy(waiting.sid).name}.`) : '<p class="hint">Works if your connected AI can look things up at that shop, like Rocky with PC Express.</p>'}
+      ${checkButton()}
+      <p class="hint">Looks through this week’s flyers near ${d.area ? esc(d.area) : 'you'} and Walmart’s online prices. Flyers only list what’s featured, so some items won’t have a price at every shop. Costco prices are flyer only and need a membership. The flyers come from Flipp’s public search, which isn’t an official service for apps and could stop working.</p>
+      ${!d.area ? '<div class="flag warn">Add the start of your postal code on the DINNERS tab first.</div>' : ''}
+      <button class="btn ghost block" data-dn="askprices" style="margin-top:12px">🔌 OR ASK A CONNECTED AI FOR ${esc(storeBy(d.store).name.toUpperCase())} PRICES</button>
+      ${waiting ? sayBox('Check my Recipix request and send me the prices.', `Waiting for ${waiting.items.length} price${waiting.items.length > 1 ? 's' : ''} from ${storeBy(waiting.sid).name}.`) : ''}
       <div class="row" style="margin-top:12px"><select class="field grow" data-dnf="readStore" aria-label="Which shop is the photo from?">${stores.map((s) => `<option value="${esc(s.id)}" ${s.id === (ui.readStore || d.store) ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
         <label class="btn ghost" style="text-align:center">${ui.reading ? 'READING…' : '📷 PHOTO'}<input type="file" id="dnPhoto" accept="image/*" multiple hidden ${ui.reading ? 'disabled' : ''}></label></div>
       <p class="hint">A flyer, shelf label, receipt, or a screenshot of the Walmart app. The AI reads the prices and you check them before they’re saved.${ui.reading ? ' <b id="dnClock">0</b> s' : ''}</p>
@@ -291,7 +311,7 @@ function pricesTab(d, lines, sum) {
         return `<div class="dn-line${on ? ' on' : ''}"><button data-dn="line" data-v="${esc(l.key)}" aria-expanded="${on}"><span class="grow">${esc(l.label)}</span>${best ? `<b>${best.approx ? '≈ ' : ''}${cash(best.total)}</b><span class="small muted">${esc(storeBy(best.store).name)}</span>` : `<span class="small muted">${l.guess ? `not priced (guess ~$${Math.round(l.guess) || 1})` : 'not priced'}</span>`}</button>
           ${on ? `<div class="dn-edit">${stores.map((s) => { const e = book()[l.key]?.[s.id], k = costAt(l, s.id); return `<div class="dn-shop"><b class="small">${esc(s.name)}</b><button class="pill" data-dn="look" data-v="${esc(s.id)}" data-item="${esc(l.item)}">↗ ${s.find ? 'look up' : 'flyers'}</button>
             <input class="field" inputmode="decimal" placeholder="$ price" aria-label="Price at ${esc(s.name)}" id="dnp-${esc(s.id)}" value="${e?.price ? e.price : ''}"><input class="field" placeholder="size, e.g. 900 g" aria-label="Pack size at ${esc(s.name)}" id="dns-${esc(s.id)}" value="${e?.price ? (e.kg ? 'per kg' : e.size ? `${e.size}${e.unit ? ' ' + e.unit : ''}` : '') : ''}">
-            ${e?.price ? `<p class="small muted">${[e.product, k ? (k.approx ? 'approx, by weight' : `${k.packs} × ${cash(e.price)}`) : 'sold by weight, so not counted', `${esc(e.src || 'typed in')}, ${ago(e.at)}`].filter(Boolean).map(esc).join(' · ')}</p>` : ''}</div>`; }).join('')}
+            ${e?.price ? `<p class="small muted">${[e.product, e.note, k ? (k.approx ? (e.kg ? 'approx, by weight' : 'pack size not given') : `${k.packs} × ${cash(e.price)}`) : e.kg ? 'sold by weight, so not counted' : 'offer has ended', `${e.src || 'typed in'}, ${ago(e.at)}`].filter(Boolean).map(esc).join(' · ')}</p>` : ''}</div>`; }).join('')}
             <div class="row"><button class="btn grow" data-dn="saveline" data-v="${esc(l.key)}">SAVE</button><button class="btn ghost" data-dn="have" data-v="${esc(l.key)}">🏠 HAVE IT</button></div></div>` : ''}</div>`;
       }).join('')}</div>
     ${homeList(lines)}`;
@@ -303,22 +323,83 @@ const readBox = () => `<div style="margin-top:12px"><b class="small">${ui.read.r
   ${ui.read.rows.map((r, i) => `<label class="row small dn-read"><input type="checkbox" data-dnread="${i}" ${r.off ? '' : 'checked'}><span class="grow"><b>${esc(r.item)}</b> ${esc(r.product)}</span><b>${cash(r.price)}${r.kg ? '/kg' : ''}</b><span class="muted">${r.size ? `${r.size} ${esc(r.unit)}` : ''}</span></label>`).join('')}
   <div class="row" style="margin-top:8px">${ui.read.rows.length ? `<button class="btn good grow" data-dn="saveread">SAVE FOR ${esc(storeBy(ui.read.store).name.toUpperCase())}</button>` : ''}<button class="btn ghost" data-dn="dropread">DISCARD</button></div></div>`;
 
+// Orders move along these steps; the AI reports them, or you tap them yourself.
+const STEPS = ['placed', 'picking', 'ready', 'collected'], STEP_NAME = { placed: 'PLACED', picking: 'BEING PICKED', ready: 'READY', collected: 'PICKED UP' };
+const SAY = { cart: 'Check my Recipix request and grab my groceries.', edit: 'Check my Recipix request and update my cart.', clear: 'Check my Recipix request and clear my cart.', check: 'Check my Recipix request and send me my cart and orders.' };
+const DOING = { cart: 'fill your cart', edit: 'change your cart', clear: 'empty your cart', check: 'read your cart and orders' };
+const LATE = 15 * 60000;
 function cartTab(d, lines) {
-  const s = storeBy(d.store), cart = c.db.cart, req = c.db.shopReq?.kind === 'cart' ? c.db.shopReq : null, buy = lines.filter((l) => !l.home), bad = buy.map((l) => [l, allergenIn(l.item)]).filter((x) => x[1]);
+  const s = storeBy(d.store), cart = c.db.cart, req = c.db.shopReq && c.db.shopReq.kind !== 'prices' ? c.db.shopReq : null, buy = lines.filter((l) => !l.home), bad = buy.map((l) => [l, allergenIn(l.item)]).filter((x) => x[1]);
+  const orders = [...(c.db.orders || [])].sort((x, y) => y.at - x.at), live = orders.filter((o) => o.status !== 'collected' && Date.now() - o.at < WEEK), past = orders.filter((o) => !live.includes(o));
   return `
-    <div class="panel"><div class="h">🛒 FILL A REAL CART</div>
+    ${req ? `<div class="panel"><div class="h">⏳ WAITING FOR YOUR AI</div>${sayBox(SAY[req.kind], `Ready for your AI to ${DOING[req.kind]} at ${req.store}.`)}
+      ${Date.now() - req.at > LATE ? '<div class="flag warn" style="margin-top:10px">Nothing back yet. Did you tell your AI? If it says there’s no request, <button class="pill" data-dn="resend">send it again</button></div>' : '<p class="hint">This page updates by itself when the answer comes in.</p>'}</div>` : ''}
+    ${shopLists(buy)}
+    <button class="morerow dn-rules" data-dn="open" data-v="aicart" aria-expanded="${!!ui.open.aicart}" style="margin-bottom:14px"><span class="grow"><b>HAVE AN AI THAT FILLS CARTS?</b><span class="small muted">Optional. For example Muse with PC Express.</span></span><span>${ui.open.aicart ? '▲' : '▼'}</span></button>
+    ${!ui.open.aicart ? '' : `<div class="panel"><div class="h">🛒 FILL A REAL CART</div>
       <p class="small">Your connected AI adds these ${buy.length} items to your ${esc(s.name)} cart. It can’t order: you check the cart and place the pickup yourself.</p>
-      ${bad.length ? `<div class="flag bad">Blocked: ${bad.map(([l, a]) => `${esc(l.item)} (${esc(a)})`).join(', ')} clashes with your allergies. Take it off the list first.</div>`
-        : req ? sayBox('Check my Recipix request and grab my groceries.', `${req.items.length} items are waiting for your AI.`)
-        : `<button class="btn block" data-dn="askcart" style="margin-top:10px" ${buy.length ? '' : 'disabled'}>LET ROCKY GRAB THEM</button>`}
-      <p class="hint">Needs an AI with a grocery connection for that shop. <button class="pill" data-go="#/connect">connect an AI</button></p></div>
-    ${cart ? `<div class="panel"><div class="h">IN YOUR ${esc(String(cart.store).toUpperCase())} CART</div><p class="small muted">As ${esc(cart.via || 'your AI')} last saw it, ${ago(cart.at)} at ${new Date(cart.at).toLocaleTimeString('en-CA', { hour: '2-digit', minute: '2-digit', hour12: false })}. Changes made in the shop’s app don’t show here.</p>
-      ${cart.items.map((i) => `<div class="setrow"><span class="grow">${i.qty > 1 ? `<b>${i.qty} ×</b> ` : ''}${esc(i.product)}</span><b>${i.price ? cash(i.price) : ''}</b></div>`).join('')}
-      ${cart.total ? `<div class="setrow"><b class="grow px">TOTAL</b><b class="px">${cash(cart.total)}</b></div>` : ''}
-      ${cart.missing?.length ? `<div class="flag warn">Couldn’t get: ${cart.missing.map(esc).join(', ')}</div>` : ''}
-      <button class="btn good block" data-dn="shop" data-v="${esc(cart.sid)}">↗ REVIEW AND CHECK OUT AT THE SHOP</button><button class="pill" data-dn="dropcart" style="margin-top:10px">✕ hide this cart</button></div>`
-      : `<div class="panel"><p class="small muted">No cart yet. Shopping yourself? <button class="pill" data-dn="shop" data-v="${esc(s.id)}">↗ open ${esc(s.name)}</button></p></div>`}`;
+      ${bad.length ? `<div class="flag bad">Blocked: ${bad.map(([l, x]) => `${esc(l.item)} (${esc(x)})`).join(', ')} clashes with your allergies. Take it off the list first.</div>`
+        : req ? '' : `<button class="btn block" data-dn="askcart" style="margin-top:10px" ${buy.length ? '' : 'disabled'}>LET MY AI GRAB THEM</button><button class="btn ghost block" data-dn="askcheck" style="margin-top:8px">↻ SHOW MY CART AND ORDERS</button>`}
+      <p class="hint">Needs an AI with a grocery connection for that shop. <button class="pill" data-go="#/connect">connect an AI</button></p></div>`}
+    ${live.map(orderCard).join('')}
+    ${cart ? cartPanel(cart, req) : ''}
+    ${past.length ? `<div class="panel"><div class="h">PAST ORDERS · ${past.length}</div>${past.map((o) => `<div class="setrow"><button class="dn-order grow" data-dn="open" data-v="o-${esc(o.id)}" aria-expanded="${!!ui.open['o-' + o.id]}"><b>${esc(o.store)}</b> <span class="small muted">${new Date(o.at).toLocaleDateString('en-CA')} · ${o.items.length} item${o.items.length === 1 ? '' : 's'}</span></button><b>${o.total ? cash(o.total) : ''}</b></div>
+      ${ui.open['o-' + o.id] ? `<ul class="dn-ing">${o.items.map((i) => `<li>${i.qty > 1 ? i.qty + ' × ' : ''}${esc(i.product)}</li>`).join('')}</ul><div class="row" style="margin:8px 0"><button class="pill" data-dn="again" data-v="${esc(o.id)}">🛒 add these to my list</button><button class="pill" data-dn="forget" data-v="${esc(o.id)}">✕ forget</button></div>` : ''}`).join('')}</div>` : ''}`;
 }
+// What to get where: the cheapest shop for each item (or your one shop).
+function shopLists(buy) {
+  const by = {}, none = [];
+  for (const l of buy) { const k = costAt(l, usual()); if (k) (by[k.store] ||= []).push([l, k]); else none.push(l); }
+  const row = (l, k, sid) => `<div class="setrow"><div class="grow"><b>${esc(l.label)}</b>${((x) => (x ? ` <b class="dn-al">⚠ ${esc(x)}</b>` : ''))(allergenIn(`${l.item} ${k?.e.product || ''}`))}${k ? `<span class="small muted">${k.packs > 1 ? k.packs + ' × ' : ''}${esc(k.e.product || '')}${k.e.note ? ` · ${esc(k.e.note)}` : ''}</span>` : ''}</div>${k ? `<b>${k.approx ? '≈ ' : ''}${cash(k.total)}</b>` : ''}<button class="pill" data-dn="look" data-v="${esc(sid)}" data-item="${esc(l.item)}" aria-label="Look up ${esc(l.item)}">↗</button></div>`;
+  return `${Object.entries(by).map(([id, rows]) => `<div class="panel"><div class="row"><div class="h grow">${esc(storeBy(id).name.toUpperCase())} · ${rows.length}</div><b class="px">${cash(rows.reduce((a, [, k]) => a + k.total, 0))}</b></div>${rows.map(([l, k]) => row(l, k, id)).join('')}</div>`).join('')}
+    ${none.length ? `<div class="panel"><div class="h">NO PRICE YET · ${none.length}</div>${none.map((l) => row(l, null, D().store)).join('')}</div>` : ''}
+    ${buy.length ? '<p class="hint" style="margin:0 0 14px">↗ opens that item at the shop. Shops don’t let other apps fill your cart, so you add things there yourself.</p>' : '<div class="panel"><p>Plan some dinners first and your shopping appears here, split by shop.</p></div>'}`;
+}
+function cartPanel(cart, req) {
+  const n = Object.keys(ui.edits).length, est = cart.est ? cart.items.filter((i) => i.price && cart.est[norm(i.item)]) : [];
+  const was = est.reduce((x, i) => x + cart.est[norm(i.item)], 0), now = est.reduce((x, i) => x + i.price, 0);
+  return `<div class="panel"><div class="h">IN YOUR ${esc(String(cart.store).toUpperCase())} CART</div><p class="small muted">As ${esc(cart.via || 'your AI')} last saw it, ${ago(cart.at)} at ${clockTime(cart.at)}. Changes made in the shop’s app don’t show here.</p>
+      ${cart.items.map((i, k) => { const q = ui.edits[k] ?? i.qty, off = q === 0, al = allergenIn(`${i.item} ${i.product}`); return `<div class="dn-cart${off ? ' off' : ''}"><span class="grow">${esc(i.product)}${al ? ` <b class="dn-al">⚠ ${esc(al)}</b>` : ''}<span class="small muted">${i.price ? cash(i.price) : ''}${ui.edits[k] != null ? ` · was ${i.qty}` : ''}</span></span>
+        ${req ? `<b>× ${i.qty}</b>` : `<span class="dn-qty"><button data-dn="qty" data-v="${k}" data-by="-1" aria-label="One less ${esc(i.product)}" ${off ? 'disabled' : ''}>−</button><b>${off ? 'gone' : q}</b><button data-dn="qty" data-v="${k}" data-by="1" aria-label="One more ${esc(i.product)}">+</button><button data-dn="qty" data-v="${k}" data-by="x" aria-label="${off ? 'Keep' : 'Remove'} ${esc(i.product)}">${off ? '↺' : '✕'}</button></span>`}</div>`; }).join('') || '<p class="small">It’s empty.</p>'}
+      ${cart.total ? `<div class="setrow"><b class="grow px">TOTAL</b><b class="px">${cash(cart.total)}</b></div>` : ''}
+      ${est.length ? `<p class="small">${Math.abs(now - was) < 0.01 ? 'Exactly what Recipix expected' : `<b>${cash(Math.abs(now - was))} ${now > was ? 'more' : 'less'}</b> than Recipix expected`} for the ${est.length} item${est.length > 1 ? 's' : ''} it had prices for.</p>` : ''}
+      ${cart.missing?.length ? `<div class="flag warn">Couldn’t get: ${cart.missing.map(esc).join(', ')}</div>` : ''}
+      ${n ? `<div class="flag info">${n} change${n > 1 ? 's' : ''} not in the real cart yet.</div><div class="row"><button class="btn grow" data-dn="askedit">SEND ${n > 1 ? 'THEM' : 'IT'} TO MY AI</button><button class="btn ghost" data-dn="unedit">UNDO</button></div>` : cart.items.length ? `
+      <button class="btn good block" data-dn="shop" data-v="${esc(cart.sid)}" style="margin-top:10px">↗ REVIEW AND CHECK OUT AT THE SHOP</button>
+      <button class="btn alt block" data-dn="placed" style="margin-top:8px">✓ I’VE PLACED THIS ORDER</button>` : ''}
+      <div class="row" style="margin-top:10px">${cart.items.length && !req && !n ? `<button class="pill${ui.sure ? ' dn-sure' : ''}" data-dn="askclear">${ui.sure ? 'Tap again to empty the real cart' : '🗑 empty the real cart'}</button>` : ''}<button class="pill" data-dn="dropcart">✕ hide this</button></div></div>`;
+}
+const clockTime = (t) => new Date(t).toLocaleTimeString('en-CA', { hour: '2-digit', minute: '2-digit', hour12: false });
+function orderCard(o) {
+  const k = Math.max(0, STEPS.indexOf(o.status));
+  return `<div class="panel dn-slot good"><div class="row"><b class="grow">${esc(o.store)} order</b><b class="px">${o.total ? cash(o.total) : ''}</b></div><p class="small muted">${ago(o.at)}, ${o.items.length} item${o.items.length === 1 ? '' : 's'}${o.pickup ? ` · pickup ${esc(o.pickup)}` : ''}</p>
+    <div class="dn-steps">${STEPS.map((x, i) => `<button class="${i <= k ? 'on' : ''}" data-dn="step" data-id="${esc(o.id)}" data-v="${x}" aria-pressed="${i === k}">${STEP_NAME[x]}</button>`).join('')}</div>
+    <p class="hint">Your AI can update this, or tap the step yourself.</p><button class="pill" data-dn="forget" data-v="${esc(o.id)}">✕ remove</button></div>`;
+}
+function addOrder(o) {
+  const list = (c.db.orders ||= []), i = list.findIndex((x) => x.id === o.id);
+  if (i >= 0) list[i] = { ...list[i], ...o, items: o.items?.length ? o.items : list[i].items, at: list[i].at }; else list.push(o);
+  c.db.orders = list.sort((x, y) => y.at - x.at).slice(0, 25);
+}
+
+// Dishes that fit the rules but aren't in the plan. Never priced until added.
+function ideasPanel(d) {
+  const busyNow = ui.busy === 'ideas', card = (x, where) => `<div class="dn-idea"><b>${esc(x.title)}</b><p class="small">${esc(x.desc || '')}</p><p class="small muted">${[x.minutes ? minutesText(x.minutes) : '', x.method].filter(Boolean).map(esc).join(' · ')}</p>
+    <div class="row"><button class="pill" data-dn="ideaadd" data-v="${x.id}">+ add to plan</button>${where === 'ideas' ? `<button class="pill" data-dn="idealater" data-v="${x.id}">🔖 later</button>` : ''}<button class="pill" data-dn="ideagone" data-v="${x.id}">✕ never</button></div></div>`;
+  return `<div class="panel"><div class="h">💡 MORE MEAL IDEAS</div>
+    ${d.ideas.map((x) => card(x, 'ideas')).join('') || '<p class="small muted">Extra dishes that fit your food rules.</p>'}
+    ${busyNow ? '<p class="px small" style="margin-top:10px">THINKING… <b id="dnClock">0</b> S</p>' : `<button class="btn ghost block" data-dn="shuffle" style="margin-top:10px" ${ui.busy ? 'disabled' : ''}>${d.ideas.length ? '🔀 SHUFFLE' : '💡 SHOW ME SOME'}</button>`}
+    ${d.later.length ? `<button class="pill" data-dn="open" data-v="later" style="margin-top:10px">${ui.open.later ? '▲' : '▼'} saved for later · ${d.later.length}</button>${ui.open.later ? d.later.map((x) => card(x, 'later')).join('') : ''}` : ''}</div>`;
+}
+
+// For the cookbook and grocery list screens.
+export function recipeCost(r) {
+  if (!Object.keys(book()).length) return null;
+  const d = D(), l = buildList([r], [{ rid: r.id, servings: r.servings }], [], 'orig', c.pantrySet()).flatMap((s) => s.lines).filter((x) => !x.pantry).map((x) => ({ key: x.key, need: x.need || {} }));
+  const got = l.map((x) => costAt(x, d.store)).filter(Boolean);
+  return got.length ? { sum: got.reduce((a, k) => a + k.total, 0), all: got.length === l.length } : null;
+}
+export const allergyFlag = (item) => (c.db.dinner ? allergenIn(item) : null);
 
 // ---------- doing things ----------
 let clock;
@@ -331,14 +412,54 @@ const here = () => location.hash.startsWith('#/dinners');
 const redraw = () => { if (here()) c.rerender(); };
 const asLine = (i) => `${i.qty == null ? '' : amountText({ qty: i.qty, unit: i.unit || '', item: i.item }, 1, 'orig') + ' '}${i.item}`;
 
+const phase = (t) => { ui.phase = t; const el = document.getElementById('dnPhase'); if (el) el.textContent = t; };
+const shopList = () => mine().map(({ id, name }) => ({ id, name }));
+// This week's flyer deals on dinner basics, for the AI to plan around.
+async function getDeals() {
+  const d = D(), r = d.rules;
+  if (!d.area) return [];
+  const meat = Object.keys(PROTEIN).filter((p) => !['avoid', 'have'].includes(r.protein[p]) && !bannedIn(p)).map((p) => ({ beef: 'ground beef' })[p] || p);
+  const items = [...meat, 'pasta', 'rice', 'potatoes', 'onions', 'carrots', 'peppers', 'broccoli', 'frozen vegetables', 'tortillas'].filter((x) => !bannedIn(x)).slice(0, 20);
+  try { return (await callFunction('bitrecipe-ai', { task: 'deals', area: d.area, shops: shopList(), items }, { timeoutMs: 90000 })).deals || []; } catch { return []; } // no deals: plan without them
+}
+// Real prices for everything in the basket that hasn't got a fresh one.
+async function checkShops() {
+  const d = D(), todo = basket().filter((l) => !l.home && d.stores.some((s) => { const e = entryAt(l.key, s); return !e || Date.now() - e.at > 86400000; }));
+  const names = [...new Set(todo.map((l) => l.item))]; let n = 0;
+  for (let i = 0; i < names.length; i += 20) {
+    const res = await callFunction('bitrecipe-ai', { task: 'shop', area: d.area, shops: shopList(), items: names.slice(i, i + 20) }, { timeoutMs: 140000 });
+    const lines = basket();
+    for (const p of res.prices || []) {
+      const l = lines.find((x) => x.item === p.item);
+      if (!l) continue;
+      for (const s of d.stores) {
+        const now = entryAt(l.key, s);
+        if (now && !/^(flyer|online)$/.test(now.src) && Date.now() - now.at < WEEK) continue; // you or your AI gave this one
+        const best = p.offers.filter((o) => o.shop === s && !bannedIn(o.product)).map((o) => ({ o, k: costOf(l.need, o) })).sort((a, b) => (a.k ? a.k.total + (a.k.approx && !a.o.kg ? 0.5 : 0) : 1e6) - (b.k ? b.k.total + (b.k.approx && !b.o.kg ? 0.5 : 0) : 1e6))[0];
+        if (best) { setPrice(l.item, s, { ...best.o, src: best.o.online ? 'online' : 'flyer' }, lines); n++; }
+      }
+    }
+    c.save();
+  }
+  return n;
+}
+async function check() {
+  if (ui.busy || needSignIn()) return;
+  if (!D().area) { c.toast('Add the first 3 characters of your postal code first'); location.replace('#/dinners'); return; }
+  busy('check'); c.rerender();
+  try { const n = await checkShops(); busy(null); c.toast(n ? `💲 Found ${n} price${n === 1 ? '' : 's'}` : 'No new prices this time'); } catch (e) { busy(null); c.toast(e.message); }
+  c.save(); redraw();
+}
+
 // Ask for `count` dinners, then check each one against the rules. Anything that
 // breaks a rule is thrown away and asked for once more.
-async function askDinners(count, keep) {
+async function askDinners(count, keep, extra = [], deals = []) {
   const d = D(), r = d.rules, by = (v) => Object.keys(PROTEIN).filter((p) => r.protein[p] === v);
   const bad = Object.values(d.ratings).filter((x) => x.v === 'bad').map((x) => x.t), liked = Object.values(d.ratings).filter((x) => x.v === 'good').map((x) => x.t);
-  const avoid = [...bad, ...keep.map((s) => s.title), ...(d.style === 'new' ? [...d.past.slice(-40), ...c.db.recipes.map((x) => x.title)] : [])];
+  const avoid = [...bad, ...d.gone, ...d.later.map((x) => x.title), ...extra, ...keep.map((s) => s.title), ...(d.style === 'new' ? [...d.past.slice(-40), ...c.db.recipes.map((x) => x.title)] : [])];
   const have = [...(c.db.pantryItems || []).filter((p) => p.qty > 0).map((p) => p.item), ...c.pantrySet()];
-  const prices = Object.entries(book()).map(([k, e]) => [k, e[d.store]]).filter(([, e]) => e?.price && Date.now() - e.at < WEEK).map(([k, e]) => `${k} $${e.price}${e.kg ? '/kg' : e.size ? ` for ${e.size}${e.unit}` : ''}`);
+  const known = Object.keys(book()).flatMap((k) => (d.mode === MIX ? d.stores : [d.store]).map((s) => [k, s, entryAt(k, s)])).filter(([, , e]) => e && Date.now() - e.at < WEEK).slice(0, 40).map(([k, s, e]) => `${storeBy(s).name}: ${k} $${e.price}${e.kg ? '/kg' : e.size ? ` for ${e.size}${e.unit}` : ''}`);
+  const prices = [...deals, ...known];
   const out = [], dropped = [];
   for (let go = 0; go < 2 && out.length < count; go++) {
     const res = await callFunction('bitrecipe-ai', {
@@ -373,17 +494,50 @@ async function plan() {
       keep.push({ id: uid(), rid: r.id, fav: true, title: r.title, desc: '', minutes: r.time?.total || 0, method: (r.equipment || [])[0] || '', covers: '', ing: r.ingredients.map((i) => ({ item: i.item, qty: i.qty == null ? null : (i.qty2 ?? i.qty) * f, unit: i.unit || '' })), state: 'new' });
     }
   }
-  const n = d.nights - keep.length, mine = ++ui.cancel;
-  ui.note = null; ui.open.rules = false; busy('plan'); c.rerender();
+  const n = d.nights - keep.length, run = ++ui.cancel, stopped = () => run !== ui.cancel;
+  ui.note = null; ui.open.rules = false; ui.phase = d.area ? 'CHECKING THIS WEEK’S DEALS' : 'PLANNING'; busy('plan'); c.rerender();
   try {
-    const got = n > 0 ? await askDinners(n, keep) : { out: [], dropped: [] };
-    if (mine !== ui.cancel) return;
+    const deals = n > 0 ? await getDeals() : [];
+    if (stopped()) return;
+    phase('PLANNING DINNERS');
+    const got = n > 0 ? await askDinners(n, keep, [], deals) : { out: [], dropped: [] };
+    if (stopped()) return;
     d = D();
     d.slots = [...keep, ...got.out]; d.force = {};
     d.past = [...d.past, ...got.out.map((s) => s.title)].slice(-60);
     ui.note = noteFor(n, got);
-    c.track('plan', got.out.length); busy(null);
-  } catch (e) { if (mine !== ui.cancel) return; busy(null); ui.error = e.message; }
+    c.track('plan', got.out.length); c.save();
+    if (d.area && d.slots.length) {
+      const price = async () => { phase('PRICING THE BASKET'); await checkShops().catch((e) => { ui.note = [ui.note, e.message].filter(Boolean).join(' '); }); };
+      await price();
+      const over = () => { const t = totals(basket(), usual()); return t.sum + t.guess > D().budget; };
+      // Too dear? Swap the priciest dinner once for something cheaper.
+      const newOnes = D().slots.filter((s) => s.state !== 'good' && !s.fav);
+      if (!stopped() && newOnes.length && over()) {
+        const lines = basket(), costOfSlot = (s) => lines.filter((l) => !l.home && l.from.includes(s.title)).reduce((x, l) => x + (costAt(l, usual())?.total ?? l.guess ?? 0) / l.from.length, 0);
+        const dear = newOnes.sort((x, y) => costOfSlot(y) - costOfSlot(x))[0];
+        phase('OVER BUDGET, SWAPPING ONE');
+        const alt = await askDinners(1, D().slots.filter((s) => s.id !== dear.id), [dear.title], deals).catch(() => null);
+        const k = D().slots.findIndex((s) => s.id === dear.id);
+        if (!stopped() && alt?.out[0] && k >= 0) { D().slots[k] = alt.out[0]; await price(); ui.note = [ui.note, `Swapped ${dear.title} for ${alt.out[0].title} to bring the cost down.`].filter(Boolean).join(' '); }
+      }
+    }
+    if (stopped()) { c.save(); return redraw(); }
+    busy(null);
+  } catch (e) { if (stopped()) return; busy(null); ui.error = e.message; }
+  c.save(); redraw();
+}
+
+async function shuffle() {
+  if (ui.busy || needSignIn()) return;
+  const mine = ++ui.cancel;
+  busy('ideas'); c.rerender();
+  try {
+    const got = await askDinners(4, D().slots, D().ideas.map((x) => x.title));
+    if (mine !== ui.cancel) return;
+    if (got.out.length) D().ideas = got.out; else c.toast('Nothing new fits your rules. Loosen one?');
+    busy(null);
+  } catch (e) { if (mine !== ui.cancel) return; busy(null); c.toast(e.message); }
   c.save(); redraw();
 }
 
@@ -398,7 +552,7 @@ async function rate(id, v) {
     mark(); busy(id); c.rerender();
     try {
       const got = await askDinners(1, d.slots.filter((x) => x.id !== id));
-      if (got.out[0]) { swap(got.out[0]); D().past = [...D().past, got.out[0].title].slice(-60); }
+      if (got.out[0]) { swap(got.out[0]); D().past = [...D().past, got.out[0].title].slice(-60); if (D().area) await checkShops().catch(() => {}); }
       ui.note = noteFor(1, got); busy(null);
     } catch (e) { busy(null); ui.error = e.message; c.toast(e.message); }
     c.save(); return redraw();
@@ -430,21 +584,38 @@ async function rate(id, v) {
 }
 
 // What the connected AI is allowed to do next. It reads this; nothing is sent to a shop from here.
-function request(kind) {
+function request(kind, changes) {
   if (needSignIn()) return;
-  const d = D(), s = storeBy(d.store), buy = basket().filter((l) => !l.home);
-  const list = kind === 'cart' ? buy : buy.filter((l) => { const k = entryAt(l.key, d.store); return !k || Date.now() - k.at > WEEK; });
-  if (!list.length) return c.toast(kind === 'cart' ? 'Nothing to buy yet' : `Every ${s.name} price is less than a week old`);
-  if (kind === 'cart' && list.some((l) => allergenIn(l.item))) return c.rerender();
-  const seen = new Set(), items = [];
-  for (const l of list) if (!seen.has(l.key)) { seen.add(l.key); const e = entryAt(l.key, d.store); items.push({ item: l.item, amount: l.amount, ...(e?.code && Date.now() - e.at < WEEK ? { code: e.code, product: e.product } : {}) }); }
-  c.db.shopReq = { at: Date.now(), kind, store: s.name, sid: s.id, items: items.slice(0, 80), allergies: allergyWords() };
-  c.save(); c.rerender(); c.sync();
+  const d = D(), cart = c.db.cart, inCart = kind === 'edit' || kind === 'clear', s = storeBy(inCart ? cart.sid : d.store);
+  let items = [], est;
+  if (kind === 'cart' || kind === 'prices') {
+    const buy = basket().filter((l) => !l.home);
+    const list = kind === 'cart' ? buy : buy.filter((l) => { const k = entryAt(l.key, d.store); return !k || Date.now() - k.at > WEEK; });
+    if (!list.length) return c.toast(kind === 'cart' ? 'Nothing to buy yet' : `Every ${s.name} price is less than a week old`);
+    if (kind === 'cart' && list.some((l) => allergenIn(l.item))) return c.rerender();
+    if (kind === 'cart') { est = {}; for (const l of list) { const k = costAt(l, d.store); if (k && !k.approx) est[norm(l.item)] = Math.round(k.total * 100) / 100; } }
+    const seen = new Set();
+    for (const l of list) if (!seen.has(l.key)) { seen.add(l.key); const e = entryAt(l.key, d.store); items.push({ item: l.item, amount: l.amount, ...(e?.code && Date.now() - e.at < WEEK ? { code: e.code, product: e.product } : {}) }); }
+  }
+  if (c.db.shopReq && c.db.shopReq.kind !== kind && !confirm(`Your AI hasn’t answered the last request yet. Replace it?`)) return;
+  if (kind === 'edit') items = changes;
+  c.db.shopReq = { at: Date.now(), kind, store: s.name, sid: s.id, items: items.slice(0, 80), allergies: allergyWords(), ...(est ? { est } : {}) };
+  c.save(); c.rerender(); c.sync(); watch();
 }
+// While a request is waiting, look for the answer often at first, then less often, then stop.
+let watching;
+function watch() {
+  clearTimeout(watching);
+  const q = c.db.shopReq, age = q ? Date.now() - q.at : Infinity;
+  if (age > 2 * LATE) return;
+  watching = setTimeout(async () => { if (here() && !document.hidden) await c.sync(); if (c.db.shopReq) watch(); }, age < 300000 ? 12000 : 45000);
+}
+document.addEventListener('visibilitychange', () => { if (c?.db.shopReq && !document.hidden && here() && signedIn()) { c.sync(); watch(); } });
+window.addEventListener('hashchange', () => { ui.sure = false; if (c?.db.shopReq && here() && signedIn()) watch(); });
 
 // Prices and carts sent back by a connected AI (called after each sync).
 export function shopFromAI(rows) {
-  const d = D(), lines = basket(); let n = 0, cart = false;
+  const d = D(), lines = basket(); let n = 0, cart = false, orders = 0;
   for (const { kind, data, via } of rows) {
     const sid = data?.store && storeFrom(data.store);
     if (!sid) continue;
@@ -453,10 +624,17 @@ export function shopFromAI(rows) {
       const q = c.db.shopReq;
       if (q?.kind === 'prices' && q.sid === sid) { q.items = q.items.filter((i) => norm(i.item) !== norm(data.item) && keyOf(i.item) !== key); if (!q.items.length) c.db.shopReq = null; }
     }
-    if (kind === 'cart') { c.db.cart = { ...data, items: data.items || [], sid, via, at: data.at || Date.now() }; cart = true; if (c.db.shopReq?.kind === 'cart') c.db.shopReq = null; }
+    if (kind === 'order') { addOrder({ id: data.id, store: storeBy(sid).name, sid, total: data.total, status: data.status, pickup: data.pickup, items: data.items || [], at: data.at || Date.now() }); orders++; }
+    if (kind === 'cart') {
+      const q = c.db.shopReq, was = c.db.cart;
+      c.db.cart = { ...data, items: data.items || [], sid, via, at: data.at || Date.now(), est: q?.kind === 'cart' ? q.est : was?.sid === sid ? was.est : null };
+      cart = true; ui.edits = {}; ui.sure = false;
+      if (q && q.kind !== 'prices' && q.sid === sid && c.db.cart.at >= q.at) c.db.shopReq = null;
+    }
   }
   if (cart) c.toast('🛒 Your cart is ready to check'); else if (n) c.toast(`💲 ${n} new price${n > 1 ? 's' : ''}`);
-  if (n || cart) { d.pricedAt = Date.now(); redraw(); }
+  if (orders && !cart) c.toast('🛒 Your orders are up to date');
+  if ((n || cart || orders) && !document.activeElement?.matches?.('.dn input:not([type=checkbox])')) redraw(); // don't wipe what's being typed
 }
 
 async function readPhotos(files) {
@@ -486,6 +664,7 @@ export async function dinnersClick(t) {
     case 'allergy': flip(r.allergy, v); return done();
     case 'cook': flip(r.cook, v); return done();
     case 'protein': { const o = [undefined, 'use', 'have', 'avoid']; r.protein[v] = o[(o.indexOf(r.protein[v]) + 1) % 4]; if (!r.protein[v]) delete r.protein[v]; return done(); }
+    case 'ungone': d.gone = []; return done();
     case 'forgive': delete d.ratings[v]; return done();
     case 'plan': return plan();
     case 'cancel': ui.cancel++; busy(null); return c.rerender();
@@ -512,12 +691,28 @@ export async function dinnersClick(t) {
       }
       ui.line = null; return done();
     }
+    case 'mode': d.mode = v; return done();
+    case 'check': return check();
     case 'askprices': return request('prices');
     case 'askcart': return request('cart');
     case 'unask': c.db.shopReq = null; c.save(); c.rerender(); return c.sync();
     case 'saveread': { const lines = basket(), rows = ui.read.rows.filter((x) => !x.off); for (const x of rows) setPrice(x.item, ui.read.store, { ...x, src: 'photo' }, lines); ui.read = null; c.toast(`💲 Saved ${rows.length} price${rows.length === 1 ? '' : 's'}`); return done(); }
     case 'dropread': ui.read = null; return c.rerender();
-    case 'dropcart': c.db.cart = null; return done();
+    case 'dropcart': c.db.cart = null; ui.edits = {}; return done();
+    case 'askcheck': return request('check');
+    case 'resend': c.db.shopReq.at = Date.now(); c.save(); c.rerender(); c.sync(); return watch();
+    case 'qty': { const i = c.db.cart.items[+v], by = t.dataset.by, q = ui.edits[v] ?? i.qty, to = by === 'x' ? (q ? 0 : i.qty) : Math.min(50, Math.max(0, q + +by)); if (to === i.qty) delete ui.edits[v]; else ui.edits[v] = to; return c.rerender(); }
+    case 'unedit': ui.edits = {}; return c.rerender();
+    case 'askedit': return request('edit', Object.entries(ui.edits).map(([k, set]) => { const i = c.db.cart.items[k]; return { item: i.product, product: i.product, code: i.code || '', was: i.qty, set }; }));
+    case 'askclear': if (!ui.sure) { ui.sure = true; setTimeout(() => { if (ui.sure) { ui.sure = false; redraw(); } }, 6000); return c.rerender(); } ui.sure = false; return request('clear');
+    case 'placed': { const k = c.db.cart; if (!confirm('Mark this as ordered? Only do this after you’ve checked out at the shop.')) return; addOrder({ id: uid(), store: k.store, sid: k.sid, total: k.total, status: 'placed', items: k.items.map(({ product, qty, item }) => ({ product, qty, item })), at: Date.now() }); c.db.cart = null; c.toast('✓ Order added'); return done(); }
+    case 'step': { const o = c.db.orders.find((x) => x.id === t.dataset.id); if (o) o.status = v; return done(); }
+    case 'forget': c.db.orders = c.db.orders.filter((x) => x.id !== v); return done();
+    case 'again': { const o = c.db.orders.find((x) => x.id === v); for (const i of o.items) c.db.grocery.manual.push({ id: uid(), text: `${i.qty > 1 ? i.qty + ' ' : ''}${i.item || i.product}`.slice(0, 100) }); c.touchList(); c.toast(`🛒 Added ${o.items.length} item${o.items.length === 1 ? '' : 's'}`); return c.rerender(); }
+    case 'shuffle': return shuffle();
+    case 'ideaadd': { const x = [...d.ideas, ...d.later].find((y) => y.id === v); if (!x) return; if (d.slots.length >= 7) return c.toast('Your plan is full: seven dinners'); const why = problemWith(x.title, x.ing); if (why) return c.toast(`That has ${why}, which your rules leave out`); d.ideas = d.ideas.filter((y) => y !== x); d.later = d.later.filter((y) => y !== x); d.slots.push(x); d.nights = Math.max(d.nights, d.slots.length); d.past = [...d.past, x.title].slice(-60); c.toast(`+ ${x.title} is in the plan`); return done(); }
+    case 'idealater': { const x = d.ideas.find((y) => y.id === v); if (!x) return; d.ideas = d.ideas.filter((y) => y !== x); d.later = [x, ...d.later].slice(0, 20); c.toast('🔖 Saved for later'); return done(); }
+    case 'ideagone': { const x = [...d.ideas, ...d.later].find((y) => y.id === v); if (!x) return; d.ideas = d.ideas.filter((y) => y !== x); d.later = d.later.filter((y) => y !== x); d.gone = [...d.gone, x.title].slice(-60); return done(); }
     case 'copy': try { await navigator.clipboard.writeText(v); c.toast('Copied'); } catch { c.toast('Long-press the words to copy them'); } return;
   }
 }
@@ -530,7 +725,8 @@ document.addEventListener('change', (e) => {
   if (!f) return;
   const d = D();
   if (f === 'readStore') { ui.readStore = el.value; return; }
-  if (f === 'store') d.store = el.value;
+  if (f === 'area') { const a = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3); el.value = d.area = /^[A-Z]\d[A-Z]$/.test(a) ? a : ''; if (a && !d.area) c.toast('Use the start of a Canadian postal code, like T5J'); }
+  else if (f === 'store') d.store = el.value;
   else if (f === 'kids') d.rules.kids = el.checked;
   else if (f === 'other' || f === 'never') d.rules[f] = el.value.slice(0, 200);
   else { const n = Math.min(+el.max, Math.max(+el.min, Math.round(+el.value) || +el.min)); el.value = n || (f === 'minutes' ? '' : n); if (f === 'veg' || f === 'minutes') d.rules[f] = n; else d[f] = n; }

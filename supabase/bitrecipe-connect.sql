@@ -3,7 +3,7 @@
 --
 -- Each connection has its own secret key (only a hash is stored). A key can:
 --   read this person's recipes, pantry and grocery list; ADD recipes; leave
---   things in the inbox (dish ideas, grocery items, prices, a cart) for the app to pick up.
+--   things in the inbox (dish ideas, grocery items, prices, a cart, orders) for the app to pick up.
 -- It can't change or delete anything, and never touches other 128bit apps.
 create table if not exists public.bitrecipe_connections (
   id uuid primary key default gen_random_uuid(),
@@ -21,14 +21,14 @@ create index if not exists bitrecipe_connections_user on public.bitrecipe_connec
 create table if not exists public.bitrecipe_inbox (
   id uuid primary key default gen_random_uuid(),
   user_id text not null,
-  kind text not null check (kind in ('idea', 'grocery', 'price', 'cart')),
+  kind text not null check (kind in ('idea', 'grocery', 'price', 'cart', 'order')),
   data jsonb not null,
   via text not null default '',
   created_at timestamptz not null default now(),
   constraint bitrecipe_inbox_size check (pg_column_size(data) < 20000)
 );
 alter table public.bitrecipe_inbox drop constraint if exists bitrecipe_inbox_kind_check; -- older installs only knew idea and grocery
-alter table public.bitrecipe_inbox add constraint bitrecipe_inbox_kind_check check (kind in ('idea', 'grocery', 'price', 'cart'));
+alter table public.bitrecipe_inbox add constraint bitrecipe_inbox_kind_check check (kind in ('idea', 'grocery', 'price', 'cart', 'order'));
 create index if not exists bitrecipe_inbox_user on public.bitrecipe_inbox (user_id, created_at);
 
 -- Sign-in style connecting (OAuth): the app shows a short code, the person types

@@ -37,6 +37,7 @@ const profileOf = (db) => ({
   prices: db.prices || null,
   shopReq: db.shopReq || null,
   cart: db.cart || null,
+  orders: db.orders || null,
 });
 
 function localItems(db) {
@@ -98,6 +99,7 @@ function applyRemote(db, row, localNewer = false) {
     if (d.dinner) db.dinner = d.dinner;
     if ('shopReq' in d) db.shopReq = d.shopReq;
     if ('cart' in d) db.cart = d.cart;
+    if (d.orders) db.orders = d.orders;
     if (d.plan) db.plan = d.plan;
     if (d.leftovers) db.leftovers = d.leftovers;
     if (d.pantryItems) db.pantryItems = d.pantryItems;

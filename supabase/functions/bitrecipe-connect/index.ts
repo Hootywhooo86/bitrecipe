@@ -172,11 +172,13 @@ const TOOLS = [
   { name: "get_shopping_list", title: "What to buy", annotations: READ, description: "What still needs buying for the given recipes, after taking off what's in the pantry. Use it before filling a cart at a grocery store such as PC Express. With no recipes given, uses the person's current Recipix grocery list.",
     inputSchema: O({ recipes: L(O({ id: S("Recipe id"), servings: N("Servings to shop for; the recipe's own if left out") }, ["id"]), "Recipes to shop for", 20) }) },
   { name: "add_to_grocery_list", title: "Add to the grocery list", annotations: ADD, description: "Add items to the person's Recipix grocery list. They show up when the app next syncs.", inputSchema: O({ items: L({ type: "string" }, "e.g. '2 L milk'", 40) }, ["items"]) },
-  { name: "get_shopping_request", title: "What Recipix wants from the store", annotations: READ, description: "The request the person made by tapping a button in Recipix: either look up prices, or fill a cart, with the store, items, amounts and any product codes already known. Call this first when they say 'check my Recipix request' or 'grab my groceries'. Then use your own grocery connection (e.g. PC Express).", inputSchema: O({}) },
+  { name: "get_shopping_request", title: "What Recipix wants from the store", annotations: READ, description: "The request the person made by tapping a button in Recipix: look up prices, fill a cart, change or empty it, or read the cart and orders, with the store, items, amounts and any product codes already known. Call this first when they say 'check my Recipix request' or 'grab my groceries'. Then use your own grocery connection (e.g. PC Express).", inputSchema: O({}) },
   { name: "save_prices", title: "Send prices to Recipix", annotations: ADD, description: "Send real prices you just looked up at a store, so Recipix can cost dinners and compare stores. Only send prices the store actually returned. Leave out anything you didn't find: never estimate.",
     inputSchema: O({ store: S("Store name, e.g. 'No Frills'"), items: L(O({ item: S("Item name exactly as in get_shopping_request"), product: S("Product name at the store"), price: N("Dollars for one pack, or per kg when by_weight is true"), size: N("Pack size as a number, e.g. 900"), size_unit: S("g, kg, ml, l, or leave out for a count such as 12 eggs"), by_weight: { type: "boolean", description: "True when priced per kg" }, code: S("Store product code (e.g. PC Express LIAM), to reuse next time") }, ["item", "price"]), "Prices found", 40) }, ["store", "items"]) },
   { name: "save_cart", title: "Show the cart in Recipix", annotations: ADD, description: "After filling or checking the store cart, send what is really in it so the person can review it in Recipix. This does not order anything.",
-    inputSchema: O({ store: S("Store name"), total: N("Cart total in dollars, as the store shows it"), items: L(O({ item: S("Item name from get_shopping_request, if it matches"), product: S("Product name"), qty: N("How many"), price: N("Line price in dollars") }, ["product"]), "Everything in the cart", 80), not_found: L({ type: "string" }, "Requested items you couldn't get", 40) }, ["store", "items"]) },
+    inputSchema: O({ store: S("Store name"), total: N("Cart total in dollars, as the store shows it"), items: L(O({ item: S("Item name from get_shopping_request, if it matches"), product: S("Product name"), qty: N("How many"), price: N("Line price in dollars"), code: S("Store product code, so it can be changed later") }, ["product"]), "Everything in the cart", 80), not_found: L({ type: "string" }, "Requested items you couldn't get", 40) }, ["store", "items"]) },
+  { name: "save_orders", title: "Show orders in Recipix", annotations: ADD, description: "Send the person's current and recent grocery orders, as the store reports them, so Recipix can show their progress and history. Send an order again with the same id when its status changes.",
+    inputSchema: O({ store: S("Store name"), orders: L(O({ id: S("The store's order number"), status: { type: "string", enum: ["placed", "picking", "ready", "collected"], description: "collected = picked up, delivered or finished" }, date: S("Date ordered, YYYY-MM-DD"), pickup: S("Pickup time, e.g. 'Fri 17:00'"), total: N("Total in dollars"), items: L(O({ product: S("Product name"), qty: N("How many") }, ["product"]), "What was ordered", 80) }, ["id", "status"]), "Newest first", 10) }, ["store", "orders"]) },
 ];
 
 async function run(name: string, a: Obj, k: string): Promise<string> {
@@ -209,19 +211,31 @@ async function run(name: string, a: Obj, k: string): Promise<string> {
   }
   if (name === "save_cart") {
     const store = str(a.store, 40); if (!store) throw new Say("Say which store the cart is at.");
-    const items = arr(a.items).slice(0, 80).map((i) => ({ item: str(i?.item, 60), product: str(i?.product, 80), qty: num(i?.qty) ?? 1, price: money(i?.price) })).filter((i) => i.product);
+    const items = arr(a.items).slice(0, 80).map((i) => ({ item: str(i?.item, 60), product: str(i?.product, 80), qty: num(i?.qty) ?? 1, price: money(i?.price), code: str(i?.code, 40) })).filter((i) => i.product);
     await rpc("inbox", { k, item_kind: "cart", items: [{ store, total: money(a.total), items, missing: arr(a.not_found).slice(0, 40).map((x) => str(x, 60)).filter(Boolean), at: Date.now() }] });
     return "Recipix will show this cart at its next sync. Nothing was ordered: the person reviews the cart and checks out themselves.";
+  }
+  if (name === "save_orders") {
+    const store = str(a.store, 40); if (!store) throw new Say("Say which store the orders are from.");
+    const items = arr(a.orders).slice(0, 10).map((o) => { const t = Date.parse(`${str(o?.date, 10)}T12:00:00Z`); return { store, id: str(o?.id, 40), status: ["placed", "picking", "ready", "collected"].includes(o?.status) ? o.status : "placed", pickup: str(o?.pickup, 30), total: money(o?.total), at: t > 0 ? Math.min(t, Date.now()) : Date.now(), items: arr(o?.items).slice(0, 80).map((i) => ({ product: str(i?.product, 80), qty: num(i?.qty) ?? 1 })).filter((i) => i.product) }; }).filter((o) => o.id);
+    if (!items.length) throw new Say("Send at least one order with its id.");
+    await rpc("inbox", { k, item_kind: "order", items });
+    return `Sent ${items.length} order${items.length > 1 ? "s" : ""} to Recipix.`;
   }
   const d: Obj = await rpc("read", { k });
   if (name === "get_shopping_request") {
     const q = d.profile?.shopReq;
-    if (!q?.at || !arr(q.items).length) return "There's no request waiting. The person makes one in Recipix: Plan > Budget dinners > Prices or Cart.";
+    if (!q?.at || (!arr(q.items).length && q.kind !== "clear" && q.kind !== "check")) return "There's no request waiting. The person makes one in Recipix: Plan > Budget dinners > Prices or Cart.";
     if (Date.now() - q.at > 3 * 86400e3) return "The last request is over 3 days old, so don't act on it. Ask the person to tap the button in Recipix again.";
+    if ((q.kind === "edit" || q.kind === "clear") && Date.now() - q.at > 2 * 3600e3) return "The person asked to change their cart over 2 hours ago, so it may be out of date. Don't change anything: ask them to tap the button in Recipix again.";
+    const after = " Then call save_cart with everything now in the cart, with product codes. NEVER place an order.";
+    if (q.kind === "check") return `READ ONLY at ${q.store}. Don't change anything. Call save_orders with current and recent orders (up to 10), if you can see them. Then call save_cart with everything in the cart, with product codes. If the cart is empty, still call save_cart with an empty items list.`;
+    if (q.kind === "clear") return `EMPTY THE CART at ${q.store}. The person tapped twice in Recipix to confirm this.${after}`;
+    if (q.kind === "edit") return `CHANGE THE CART at ${q.store}. Make exactly these changes and touch nothing else:\n${arr(q.items).slice(0, 80).map((i) => `- ${i.product}${i.code ? ` [product code ${i.code}]` : ""}: ${i.set > 0 ? `set the quantity to ${i.set} (it was ${i.was})` : "remove it"}`).join("\n")}\nIf a product isn't in the cart any more, skip it and say so.${after}`;
     const list = arr(q.items).slice(0, 80).map((i) => `- ${i.amount ? i.amount + " " : ""}${i.item}${i.code ? ` [product code ${i.code}${i.product ? `, ${i.product}` : ""}]` : ""}`).join("\n");
     const avoid = arr(q.allergies).length ? `\n\nALLERGIES in this house: ${q.allergies.join(", ")}. Never pick a product containing these.` : "";
     return q.kind === "cart"
-      ? `FILL THE CART at ${q.store}. Amounts are what the recipes need.\n${list}${avoid}\n\nAdd the smallest pack that covers each amount. Search only items without a product code. Don't clear the cart or remove anything already in it. When done, call save_prices with the real prices and save_cart with what's in the cart. NEVER place the order: the person checks out themselves.`
+      ? `FILL THE CART at ${q.store}. Amounts are what the recipes need.\n${list}${avoid}\n\nAdd the smallest pack that covers each amount. Search only items without a product code. If a suitable product is already in the cart, don't add it twice. Don't clear the cart or remove anything already in it. When done, call save_prices with the real prices and save_cart with what's in the cart, with product codes. NEVER place the order: the person checks out themselves.`
       : `LOOK UP PRICES ONLY at ${q.store}. Don't change any cart.\n${list}${avoid}\n\nSearch in small groups (about 4 at a time) so every result has a real price, then call save_prices using these exact item names. Leave out anything without a real price.`;
   }
   const recipes = arr(d.recipes);
@@ -259,7 +273,7 @@ async function handle(m: Obj, k: string): Promise<Obj | null> {
   if (m.method === "initialize") {
     const want = m.params?.protocolVersion;
     return ok({ protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "recipix", title: "Recipix", version: "1.0.0" },
-      instructions: "Recipix (formerly called bitrecipe) is the person's own cookbook app. Talk over what they'd like to eat, checking list_recipes and get_pantry. When they choose, save_recipes. If they want to shop, call get_shopping_list and fill a cart with your grocery connection (e.g. PC Express). When they say to check their Recipix request or grab the groceries, call get_shopping_request, do only what it asks, and report back with save_prices and save_cart. Never check out: they place orders themselves." });
+      instructions: "Recipix (formerly called bitrecipe) is the person's own cookbook app. Talk over what they'd like to eat, checking list_recipes and get_pantry. When they choose, save_recipes. If they want to shop, call get_shopping_list and fill a cart with your grocery connection (e.g. PC Express). When they say to check their Recipix request or grab the groceries, call get_shopping_request, do only what it asks, and report back with save_prices, save_cart and save_orders. Never check out: they place orders themselves." });
   }
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: TOOLS });

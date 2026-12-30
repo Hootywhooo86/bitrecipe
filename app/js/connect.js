@@ -38,7 +38,7 @@ export function connectView() {
     + '<p class="hint">Treat it like a password: anyone who has it can use this connection.</p>';
   return `${top}<main class="cn">
     <div class="panel"><p>Talk over dinner with an AI like Muse or Grok, then say <b>“send that to Recipix”</b>. Recipes land here marked NEW.</p>
-      <p class="small muted" style="margin-top:8px">A connected AI can add recipes, ideas, grocery items, prices and a picture of your cart, and see your recipes, pantry, grocery list and any shopping request you’ve made. It can’t change or delete recipes, or see your other 128bit apps.</p></div>
+      <p class="small muted" style="margin-top:8px">A connected AI can add recipes, ideas, grocery items, prices, your cart and your orders, and see your recipes, pantry, grocery list and any shopping request you’ve made. It can’t change or delete recipes, or see your other 128bit apps.</p></div>
     ${q.length ? `<div class="panel"><div class="h">✨ IDEAS TO WRITE UP · ${q.length}</div>${q.map((i) => `<div class="setrow"><div class="grow"><b>${esc(i.title)}</b><span class="small muted">${i.error ? esc(i.error) : ui.cooking === i.id ? 'The AI chef is writing it…' : 'Waiting'}</span></div><button class="x pill" data-cn="drop" data-id="${esc(i.id)}">✕ remove</button></div>`).join('')}
       ${ui.cooking ? '' : '<button class="btn ghost block" data-cn="retry" style="margin-top:10px">✨ WRITE THEM NOW</button>'}</div>` : ''}
     <div class="panel"><div class="h">🔌 ADD ONE</div>
@@ -109,7 +109,7 @@ export async function collectFromAIs() {
   const food = (got || []).filter((g) => g.kind === 'grocery' && g.data?.text);
   for (const g of food) db.grocery.manual.push({ id: 'm' + g.id.replace(/-/g, '').slice(0, 12), text: String(g.data.text).slice(0, 100) });
   for (const g of (got || []).filter((x) => x.kind === 'idea' && x.data?.title)) queue().push({ id: g.id, title: String(g.data.title), desc: String(g.data.desc || ''), servings: g.data.servings || null, via: g.via || 'Your AI', tries: 0 });
-  const shop = (got || []).filter((g) => g.kind === 'price' || g.kind === 'cart');
+  const shop = (got || []).filter((g) => ['price', 'cart', 'order'].includes(g.kind));
   if (shop.length) c.shopFromAI(shop);
   if (food.length) c.touchList();
   if (got?.length || changed) c.save();

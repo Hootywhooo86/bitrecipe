@@ -28,7 +28,7 @@ import { prepView, prepClick, cookLeftoverPanel, cookLeftoverClick } from './pre
 import { pantryView, pantryClick, pantryHave, pantryFinishHtml, pantryUseUp, pantryBought } from './pantry.js';
 import { collectionsView, collectionsClick, collectionButton } from './collections.js';
 import { initConnect, connectView, connectClick, collectFromAIs } from './connect.js';
-import { initDinners, dinnersView, dinnersClick, shopFromAI } from './dinners.js';
+import { initDinners, dinnersView, dinnersClick, shopFromAI, recipeCost, allergyFlag } from './dinners.js';
 import { initTogether, togetherView, togetherClick, togetherBanner, togetherButton } from './together.js';
 
 // ---------- storage ----------
@@ -295,6 +295,8 @@ function libraryView() {
             ${r.time?.total ? `<span>⏱ ${minutesText(r.time.total)}</span>` : ''}
             <span>⇉ ${r.lanes.length} track${r.lanes.length > 1 ? 's' : ''}</span>
             <span>${r.ingredients.length} items</span>
+            ${r.equipment?.[0] ? `<span>${esc(r.equipment[0])}</span>` : ''}
+            ${((k) => (k ? `<span title="Real prices for what you’d buy">$${k.sum.toFixed(2)}${k.all ? '' : '+'}</span>` : ''))(recipeCost(r))}
             ${r.ingredients.some((i) => i.missing && i.qty == null) ? '<span style="color:var(--accent)">?? missing</span>' : ''}
             ${r.cooked ? `<span>✓ cooked ${r.cooked}×</span>` : ''}
             ${r.rating ? `<span class="stars-sm">${'★'.repeat(r.rating)}</span>` : ''}
@@ -1012,7 +1014,7 @@ function listView() {
     ${total ? `<div class="quest" style="margin-bottom:14px"><i style="width:${Math.round((done / total) * 100)}%"></i></div>` : ''}
     ${shop.map((sec) => `<div class="panel"><div class="h">${esc(sec.aisle.toUpperCase())}</div><ul class="checklist">${sec.lines.map((l) => `
       <li data-gcheck="${esc(l.key)}" class="${g.checked[l.key] ? 'on' : ''}"><span class="box">${g.checked[l.key] ? '✓' : ''}</span><span class="txt">
-        ${l.amount ? `<b class="amt${l.missing ? ' missing' : ''}">${esc(l.amount)}</b> ` : ''}${esc(l.item)}<span class="ingnote">${esc(l.from.join(' · '))}</span></span>
+        ${l.amount ? `<b class="amt${l.missing ? ' missing' : ''}">${esc(l.amount)}</b> ` : ''}${esc(l.item)}${((a) => (a ? ` <b style="color:var(--accent)">⚠ ${esc(a)}</b>` : ''))(allergyFlag(l.item))}<span class="ingnote">${esc(l.from.join(' · '))}</span></span>
         ${l.manual ? `<button class="x pill" data-unmanual="${esc(l.manual)}">✕</button>` : `<button class="x pill" data-pantry="${esc(l.key)}" title="I always have this">🏠</button>`}</li>`).join('')}</ul></div>`).join('')}
     ${pantry ? `<details class="panel pantry"><summary><b>🏠 ${esc(PANTRY_AISLE)} · ${pantry.lines.length}</b> <span class="small muted">skipped, tap to see</span></summary><ul class="checklist">${pantry.lines.map((l) => `
       <li><span class="txt">${l.amount ? `<b class="amt">${esc(l.amount)}</b> ` : ''}${esc(l.item)}</span><button class="x pill" data-unpantry="${esc(l.key)}">+ NEED IT</button></li>`).join('')}</ul></details>` : ''}
@@ -2155,7 +2157,7 @@ if (Date.now() - (db.prefs.updateChecked || 0) > 6 * 3600000) setTimeout(() => c
 setTimeout(() => db.recipes.filter((r) => r.image && !r.photoFailed && (!r.photo || r.photoV !== PHOTO_VERSION)).slice(0, 8).forEach(ensurePhoto), 3000);
 
 initTogether({ db, save, toast, go, rerender, esc, award, celebrate, renderText, laneName, ctxFor, startTimer });
-initDinners({ db, save, rerender, toast, go, byId, aiToDraft, planDays, addToList, pantrySet, pantryHave, listPool, openExternal, sync: () => runSync(), track });
+initDinners({ db, save, rerender, toast, go, byId, aiToDraft, planDays, addToList, pantrySet, pantryHave, listPool, openExternal, sync: () => runSync(), track, touchList });
 initConnect({ db, save, toast, rerender, esc, aiToDraft, touchList, shopFromAI });
 render();
 

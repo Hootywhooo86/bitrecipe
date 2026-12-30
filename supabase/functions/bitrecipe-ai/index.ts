@@ -587,6 +587,86 @@ const PRICES_SCHEMA = strictObj({
   }) },
 });
 
+// ---------- shop prices ----------
+// Flipp's public flyer search: this week's flyers from most Canadian shops, plus
+// Walmart's online prices. It's open but unofficial, so it may change: go easy
+// (few at a time, remembered for hours) and cope when it says no. Only the first
+// 3 characters of the postal code are ever sent; the rest is filler.
+const FLYER_URL = "https://backflipp.wishabi.com/flipp/items/search";
+type Offer = { shop: string; product: string; price: number; size: number | null; unit: string; kg: boolean; until: string; online: boolean; note: string };
+type Shop = { id: string; name: string };
+const plainText = (s: unknown) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, " ").trim();
+const flyerCache = new Map<string, { at: number; rows: Record<string, any>[] }>();
+async function flyerSearch(q: string, area: string): Promise<Record<string, any>[]> {
+  const key = `${area}|${plainText(q)}`, hit = flyerCache.get(key);
+  if (hit && Date.now() - hit.at < 4 * 3600_000) return hit.rows;
+  const res = await fetch(`${FLYER_URL}?locale=en-ca&postal_code=${area}9Z9&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(12_000) });
+  if (!res.ok) throw fail(502, `The flyer search answered ${res.status}.`);
+  const j = await res.json();
+  const rows = [...(j?.items ?? []).map((x: any) => ({ ...x, shopName: x.merchant_name })), ...(j?.ecom_items ?? []).map((x: any) => ({ ...x, shopName: x.merchant, online: true }))]
+    .map((x: any) => ({ shopName: x.shopName, name: x.name, price: x.current_price, pre: x.pre_price_text, post: x.post_price_text, from: x.valid_from, until: x.valid_to, online: !!x.online }));
+  if (flyerCache.size > 400) flyerCache.clear();
+  flyerCache.set(key, { at: Date.now(), rows });
+  return rows;
+}
+const foodOnly = (item: string) => plainText(item).replace(/(?<=\S )(cloves?|leaves|sprigs?|stalks?|florets?|pieces|fillets?|bulbs?|heads?)\b/g, "").replace(/\s+/g, " ").trim(); // "garlic cloves" -> "garlic"
+const headWord = (item: string) => (foodOnly(item).split(" ").pop() ?? "").replace(/(oes|ies|s)$/, (m) => (m === "oes" ? "o" : ""));
+// "LEAN GROUND BEEF, 2x450 G" -> 900 g. For "A, 2 LB or B, 3 LB" use the part that names the item.
+function packSize(name: string, item: string): { size: number | null; unit: string } {
+  const re = /(?:(\d+)\s*[x×]\s*)?(\d+(?:\.\d+)?)(?:\s*[-\/]\s*(\d+(?:\.\d+)?))?\s*(kg|g|lbs?|oz|ml|l)\b/i;
+  const parts = name.split(/\s+or\s+/i), head = headWord(item);
+  const part = parts.length > 1 ? parts.find((x) => plainText(x).includes(head) && re.test(x)) ?? name : name;
+  const m = part.match(re);
+  // "200-240 g" is a range, so count on the small one. "8/125g" is a case of 8, sold singly.
+  if (m) return { size: Number(m[1] ?? 1) * Number(Number(m[3]) > 3 * Number(m[2]) ? m[3] : m[2]), unit: m[4].toLowerCase().replace("lbs", "lb") };
+  const n = part.match(/pack of (\d+)|\b(\d+)[ -]?(?:pack|pk|ct|count|eggs)\b/i);
+  return n ? { size: Number(n[1] ?? n[2]), unit: "" } : { size: null, unit: "" };
+}
+function toOffer(x: Record<string, any>, shops: Shop[], item: string): Offer | null {
+  const m = plainText(x.shopName), shop = shops.find((s) => m && (` ${m} `).includes(` ${plainText(s.name)} `));
+  let price = Number(x.price);
+  if (!shop || !(price > 0) || price > 500 || !x.name) return null;
+  if (x.until && Date.parse(x.until) < Date.now()) return null;
+  const starts = x.from ? Date.parse(x.from) : 0;
+  if (starts > Date.now() + 3 * 86400_000) return null; // too far off to plan around
+  const many = String(x.pre ?? "").match(/(\d+)\s*(?:for|\/)/i);
+  if (many && Number(many[1]) > 1) price /= Number(many[1]);
+  const post = String(x.post ?? "").trim();
+  let kg = false;
+  if (/^\/?\s*(per\s*)?lb\b/i.test(post)) { price *= 2.20462; kg = true; }
+  else if (/^\/?\s*(per\s*)?kg\b/i.test(post)) kg = true;
+  else if (/^\/?\s*(per\s*)?100\s*g\b/i.test(post)) { price *= 10; kg = true; }
+  const name = String(x.name).replace(/\s+/g, " ").trim();
+  return { shop: shop.id, product: name.slice(0, 100), price: Math.round(price * 100) / 100, ...(kg ? { size: null, unit: "" } : packSize(name, item)), kg, until: x.until ?? "", online: !!x.online, note: [starts > Date.now() + 12 * 3600_000 ? `starts ${String(x.from).slice(0, 10)}` : "", /limit|member|pay/i.test(post) ? post.slice(0, 40).toLowerCase() : ""].filter(Boolean).join(", ") };
+}
+// Look up several foods, four at a time.
+async function offersFor(items: string[], area: string, shops: Shop[]): Promise<Offer[][]> {
+  const out: Offer[][] = items.map(() => []);
+  let next = 0, failed = 0;
+  const one = async (i: number) => {
+    const item = items[i], head = headWord(item);
+    const read = async (q: string) => (await flyerSearch(q, area)).filter((x) => plainText(x.name).includes(head)).map((x) => toOffer(x, shops, item)).filter((x): x is Offer => !!x);
+    try {
+      let got = await read(foodOnly(item));
+      if (foodOnly(item).includes(" ") && shops.some((s) => !got.some((g) => g.shop === s.id))) got = [...got, ...(await read(head)).filter((g) => !got.some((x) => x.product === g.product && x.shop === g.shop))];
+      const seen: Record<string, number> = {}, names = new Set<string>();
+      out[i] = got.filter((g) => { const k = `${g.shop}${g.online}`, n = `${g.shop}${plainText(g.product)}`; if (names.has(n) || (seen[k] ?? 0) >= 8) return false; names.add(n); seen[k] = (seen[k] ?? 0) + 1; return true; });
+    } catch (e) { failed++; log({ flyer: false, error: (e as Error).message.slice(0, 120) }); }
+  };
+  await Promise.all([0, 1, 2, 3].map(async () => { while (next < items.length) await one(next++); }));
+  if (failed && failed === items.length) throw fail(502, "Couldn't reach the flyer prices just now. Try again in a few minutes, or type prices in.");
+  return out;
+}
+const MATCH_SCHEMA = strictObj({ matches: { type: "array", items: strictObj({ food: { type: "integer" }, offers: { type: "array", items: { type: "integer" } } }) } });
+function shopArgs(body: Record<string, unknown>) {
+  const area = String(body.area ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3);
+  if (!/^[A-Z]\d[A-Z]$/.test(area)) throw fail(400, "Add the first 3 characters of your postal code, like T5J.");
+  const shops = (Array.isArray(body.shops) ? body.shops : []).slice(0, 12).map((x) => ({ id: String((x as Shop)?.id ?? "").slice(0, 40), name: String((x as Shop)?.name ?? "").slice(0, 40) })).filter((x) => x.id && plainText(x.name));
+  const items = [...new Set((Array.isArray(body.items) ? body.items : []).map((x) => String(x).trim().slice(0, 60)).filter((x) => headWord(x)))].slice(0, 20);
+  if (!shops.length || !items.length) throw fail(400, "Nothing to look up.");
+  return { area, shops, items };
+}
+
 type Ask = { order?: readonly Engine[]; tokens?: number; capMs?: number; images?: Img[] };
 async function askCompat(engine: "groq" | "cerebras" | "openrouter", system: string, user: string, schema: Record<string, unknown>, opt: Ask = {}) {
   const [url, key, first] = engine === "groq" ? [GROQ_URL, "GROQ_API_KEY", GROQ_MODEL]
@@ -718,7 +798,7 @@ async function helperTask(body: Record<string, unknown>) {
       `You plan cheap, good home dinners for a Canadian family. Suggest exactly ${count} different dinner${count > 1 ? "s" : ""}, each serving ${family}.
 - ALLERGIES are absolute: no ingredient may contain them, not even as an option, sauce, stock or garnish. "Never use" items are also banned.
 - Each craving must be answered by at least one dinner; copy the craving into "covers" for that dinner.
-- Keep the whole shop under the budget. Reuse ingredients across dinners so packs get finished, and use what's at home first.
+- Keep the whole shop under the budget: this matters most after allergies. Whole packs have to be bought, so count pack prices. Reuse ingredients across dinners so packs get finished, and use what's at home first.
 - Only use the equipment listed, if any, and mix it across the week.
 - List every ingredient with the amount for ${family} people. Use the same plain name for the same ingredient in every dinner, and the names from the price list or kitchen when they fit.
 - "guess" is a rough price for the one pack a shopper would buy; null if you don't know.`,
@@ -729,7 +809,7 @@ async function helperTask(body: Record<string, unknown>) {
         line("Equipment available", words(body.cook, 14)), line("In the kitchen already", words(body.have, 60)),
         line("Dinners already in this plan (share their ingredients, don't repeat them)", words(body.keep, 7, 300)),
         line("Don't suggest any of these again", words(body.avoid, 80)), line("Dishes they liked", words(body.liked, 20)),
-        line("Known shelf prices", words(body.prices, 60, 90))].filter(Boolean).join("\n"),
+        line("Real prices at their shops this week. Build dinners around the good deals here", words(body.prices, 110, 110))].filter(Boolean).join("\n"),
       DINNERS_SCHEMA, { order, tokens: 9000, capMs: 60_000 });
     const dinners = ((out.data as { dinners?: unknown[] }).dinners ?? []).map((x) => x as Record<string, any>).filter((x) => x?.title && Array.isArray(x.ingredients)).slice(0, count).map((x) => ({
       title: String(x.title).slice(0, 80), desc: String(x.desc || "").slice(0, 200), minutes: Math.max(0, Math.round(Number(x.minutes) || 0)), method: String(x.method || "").slice(0, 40), covers: String(x.covers || "").slice(0, 80), vegetarian: !!x.vegetarian,
@@ -737,6 +817,24 @@ async function helperTask(body: Record<string, unknown>) {
     })).filter((x) => x.ingredients.length);
     if (!dinners.length) throw fail(502, "The AI couldn't plan those dinners. Loosen a rule or try again.");
     return { dinners, engine: out.engine, model: out.model };
+  }
+  if (task === "deals") { // what's on offer, for planning around: no AI needed
+    const { area, shops, items } = shopArgs(body);
+    const found = await offersFor(items, area, shops), nameOf = (id: string) => shops.find((x) => x.id === id)!.name;
+    const deals = found.flatMap((o) => shops.flatMap((x) => o.filter((g) => g.shop === x.id && !g.online).slice(0, 2)))
+      .map((g) => `${nameOf(g.shop)}: ${g.product.slice(0, 60)} $${g.price}${g.kg ? "/kg" : ""}${g.note.startsWith("starts") ? ` (${g.note.slice(0, 17)})` : ""}`);
+    return { deals: [...new Set(deals)].slice(0, 70), engine: "flyers", model: "" };
+  }
+  if (task === "shop") { // real prices for a basket. The AI only picks which products match; prices are copied by code.
+    const { area, shops, items } = shopArgs(body);
+    const found = await offersFor(items, area, shops), flat: Offer[] = [];
+    const text = items.map((item, i) => `FOOD ${i}: ${item}\n${found[i].map((g) => { flat.push(g); return `  ${flat.length - 1}. ${g.product}${g.kg ? " (per kg)" : ""}`; }).join("\n") || "  (none)"}`).join("\n");
+    if (!flat.length) return { prices: [], engine: "flyers", model: "" };
+    const out = await askJSON(
+      "You match recipe ingredients to grocery products. For each FOOD, list the numbers of the products a cook could really buy and use as that ingredient, plain versions first. Leave out products that are a different food, a ready meal, a snack, a flavour (cheddar chips are not cheddar), a drink, baby or pet food, seeds or household goods, and plant-based versions unless asked for. Different forms count only if they'd work the same: canned for canned, fresh or frozen for plain vegetables. If nothing truly fits, give an empty list. Up to 6 numbers per food, using only numbers listed under that food.",
+      text, MATCH_SCHEMA, { order: ["gemini", "openrouter", "grok", "groq", "cerebras"], tokens: 3000, capMs: 45_000 });
+    const prices = ((out.data as { matches?: any[] }).matches ?? []).filter((m) => items[m?.food]).map((m) => ({ item: items[m.food], offers: (Array.isArray(m.offers) ? m.offers : []).map((n: number) => flat[n]).filter((g: Offer | undefined) => g && found[m.food].includes(g)).slice(0, 8) })).filter((x) => x.offers.length);
+    return { prices, engine: out.engine, model: out.model };
   }
   if (task === "prices") {
     const images = readImages(body.images);
@@ -822,7 +920,7 @@ Deno.serve(async (req) => {
     return reply(200, { check: await checkEngines(picks), limit: DAILY_LIMIT });
   }
   // swaps, nutrition, meal plans and recipe ideas: quick answers, no daily allowance used
-  if (["swap", "nutrition", "plan", "ideas", "dinners", "prices"].includes(String(body.task))) {
+  if (["swap", "nutrition", "plan", "ideas", "dinners", "prices", "deals", "shop"].includes(String(body.task))) {
     if (!(await isUser(auth))) return reply(401, { error: "Sign in to your 128bit account to use the AI helpers." });
     const t1 = Date.now();
     try {
