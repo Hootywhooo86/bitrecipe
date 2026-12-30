@@ -28,6 +28,7 @@ import { prepView, prepClick, cookLeftoverPanel, cookLeftoverClick } from './pre
 import { pantryView, pantryClick, pantryHave, pantryFinishHtml, pantryUseUp, pantryBought } from './pantry.js';
 import { collectionsView, collectionsClick, collectionButton } from './collections.js';
 import { initConnect, connectView, connectClick, collectFromAIs } from './connect.js';
+import { initDinners, dinnersView, dinnersClick, shopFromAI } from './dinners.js';
 import { initTogether, togetherView, togetherClick, togetherBanner, togetherButton } from './together.js';
 
 // ---------- storage ----------
@@ -804,8 +805,8 @@ function aiView() {
         <button class="pill" id="aiGo" style="display:block;margin:10px auto 0">or skip the ideas and make it straight away</button>`}
     <div id="aiMsg">${session.aiError ? `<div class="flag bad" style="margin-top:12px">${esc(session.aiError)}</div>` : ''}</div>
     <details class="panel engpanel" ${session.aiCheck || session.aiChecking ? 'open' : ''}>
-      <summary class="h">⚙ AI ENGINE · <span class="muted">${esc({ gemini: 'GEMINI', openrouter: 'OPENROUTER', groq: 'GROQ', cerebras: 'CEREBRAS', claude: 'CLAUDE' }[a.engine] || '')}</span></summary>
-      <div class="engines">${engBtn('gemini', 'GEMINI', 'first choice')}${engBtn('openrouter', 'OPENROUTER', 'free models')}${engBtn('groq', 'GROQ', 'super fast')}${engBtn('cerebras', 'CEREBRAS', 'lightning fast')}${engBtn('claude', 'CLAUDE', 'best recipes')}</div>
+      <summary class="h">⚙ AI ENGINE · <span class="muted">${esc({ gemini: 'GEMINI', openrouter: 'OPENROUTER', grok: 'GROK', groq: 'GROQ', cerebras: 'CEREBRAS', claude: 'CLAUDE' }[a.engine] || '')}</span></summary>
+      <div class="engines">${engBtn('gemini', 'GEMINI', 'first choice')}${engBtn('openrouter', 'OPENROUTER', 'free models')}${engBtn('grok', 'GROK', 'by xAI')}${engBtn('groq', 'GROQ', 'super fast')}${engBtn('cerebras', 'CEREBRAS', 'lightning fast')}${engBtn('claude', 'CLAUDE', 'best recipes')}</div>
       ${a.engine === 'gemini' && eng?.openrouter ? '<p class="hint">If Gemini fails, OpenRouter’s free models take over automatically.</p>' : ''}
       ${eng && !Object.values(eng).some(Boolean) ? '<p class="hint" style="color:var(--accent)">The 128bit server didn’t list any AI engines. <button class="pill" id="aiRecheck">↻ check again</button></p>' : ''}
       <button class="btn ghost block" id="aiCheck" style="margin-top:12px" ${session.aiChecking ? 'disabled' : ''}>${session.aiChecking ? '🔍 TESTING EACH ENGINE… (UP TO A MINUTE)' : '🔍 CHECK ENGINES'}</button>
@@ -826,14 +827,14 @@ function refreshEngines(force = false) {
     const before = JSON.stringify(session.aiEngines);
     session.aiEngines = r.engines;
     db.ai ||= { engine: 'gemini', diet: '', servings: 4, time: '', useFridge: false };
-    if (r.engines && !r.engines[db.ai.engine]) db.ai.engine = ['gemini', 'openrouter', 'groq', 'cerebras', 'claude'].find((e) => r.engines[e]) || db.ai.engine;
+    if (r.engines && !r.engines[db.ai.engine]) db.ai.engine = ['gemini', 'openrouter', 'grok', 'groq', 'cerebras', 'claude'].find((e) => r.engines[e]) || db.ai.engine;
     if (location.hash === '#/ai' && JSON.stringify(r.engines) !== before) rerender();
   }).catch(() => {}).finally(() => { session.aiEnginesBusy = false; });
 }
 
 // Results of "Check engines": a tiny test recipe through every engine that has a key.
 function engineReport(c) {
-  const names = { gemini: 'Gemini', openrouter: 'OpenRouter', groq: 'Groq', cerebras: 'Cerebras', claude: 'Claude' };
+  const names = { gemini: 'Gemini', openrouter: 'OpenRouter', grok: 'Grok', groq: 'Groq', cerebras: 'Cerebras', claude: 'Claude' };
   const picks = db.ai?.models || {};
   const rows = Object.entries(names).map(([k, label]) => {
     const r = c[k] || {};
@@ -876,7 +877,7 @@ function aiToDraft(rec, engine, model, parent) {
     ingredients,
     steps: rec.steps.map((s) => ({ id: sid(), lane: s.lane, text: s.text, merges: s.merges || [], timer: s.timer || null, wait: !!s.wait })),
     tips: rec.tips || [],
-    source: { platform: 'ai', creator: `AI chef · ${{ claude: 'Claude', groq: 'Groq', gemini: 'Gemini', cerebras: 'Cerebras', openrouter: 'OpenRouter' }[engine] || 'AI'}`, url: '', model },
+    source: { platform: 'ai', creator: `AI chef · ${{ claude: 'Claude', groq: 'Groq', gemini: 'Gemini', cerebras: 'Cerebras', openrouter: 'OpenRouter', grok: 'Grok' }[engine] || 'AI'}`, url: '', model },
     cooked: 0, created: Date.now(), image: null, ...(parent ? { parent } : {}),
   };
 }
@@ -911,7 +912,7 @@ function showAIDraft(res, parent) {
     const draft = aiToDraft(res.recipe, res.engine, res.model, parent);
     session.draft = draft; session.editing = null; session.writing = false;
     session.flags = [
-      { level: 'good', text: `✨ Made by the AI chef (${{ claude: 'Claude', groq: 'Groq', gemini: 'Gemini', cerebras: 'Cerebras', openrouter: 'OpenRouter' }[res.engine] || 'AI'}). Check it over, change anything you like, then save.` },
+      { level: 'good', text: `✨ Made by the AI chef (${{ claude: 'Claude', groq: 'Groq', gemini: 'Gemini', cerebras: 'Cerebras', openrouter: 'OpenRouter', grok: 'Grok' }[res.engine] || 'AI'}). Check it over, change anything you like, then save.` },
       ...(res.backupFor ? [{ level: 'warn', text: `${{ gemini: 'Gemini' }[res.backupFor] || res.backupFor} didn’t manage it (${res.firstError || 'no answer'}), so OpenRouter’s free model ${res.model} made this one.` }] : []),
       ...(typeof res.remaining === 'number' ? [{ level: 'info', text: `${res.remaining} AI recipe${res.remaining === 1 ? '' : 's'} left today.` }] : []),
     ];
@@ -1023,6 +1024,7 @@ function listView() {
     ${signedIn() && books.length ? `<div class="panel"><div class="h">👪 SHOP TOGETHER</div>${sharedBook
       ? `<p class="small muted" style="margin-bottom:10px">Changes sync with everyone in ${esc(sharedBook.name)} within a few seconds.</p><button class="btn ghost block" id="unshareList">STOP SHARING THIS LIST</button>`
       : `<p class="small muted" style="margin-bottom:10px">Share this list with your family cookbook. Anyone can add things and tick them off in the shop.</p>${books.map((b) => `<button class="btn alt block" data-sharelist="${esc(b.id)}" style="margin-top:6px">SHARE WITH ${esc(b.name.toUpperCase())}</button>`).join('')}`}</div>` : ''}
+    ${total ? '<button class="btn alt block" data-go="#/dinners/prices" style="margin-bottom:14px">💲 COMPARE PRICES</button>' : ''}
     ${total ? `<div class="row"><button class="btn ghost grow" id="clearChecked">CLEAR TICKED</button><button class="btn ghost grow" id="clearList">CLEAR ALL</button></div>` : ''}
   </main>`;
 }
@@ -1178,6 +1180,7 @@ function planView() {
   <header class="top"><button class="icon-btn" data-back aria-label="Back">◀</button><div class="title">MEAL PLAN</div></header>
   <main>
     <div class="row weeknav"><button class="btn ghost" data-week="-1">◀</button><b class="grow px small" style="text-align:center">${session.planWeek ? `${week[0].long} – ${week[6].long}` : 'THIS WEEK'}</b><button class="btn ghost" data-week="1">▶</button></div>
+    <button class="btn alt block" data-go="#/dinners" style="margin-bottom:14px">💲 BUDGET DINNERS AND BEST PRICES</button>
     <div class="panel">
       <div class="h">✨ PLAN MY WEEK</div>
       <input class="field" id="planAsk" placeholder="e.g. quick dinners, no fish, something veggie on Monday" value="${esc(session.planAsk || '')}">
@@ -1524,6 +1527,7 @@ function render() {
   else if (route === 'fridge') html = fridgeView();
   else if (route === 'pantry') html = pantryView(pctx);
   else if (route === 'plan') html = planView();
+  else if (route === 'dinners') html = dinnersView(arg);
   else if (route === 'prep') html = prepView(P);
   else if (route === 'ai') { html = aiView(); refreshEngines(); }
   else if (route === 'f' && findFamilyRecipe(db, arg)) html = recipeView(findFamilyRecipe(db, arg));
@@ -1595,6 +1599,7 @@ $app.addEventListener('click', async (e) => {
   if (['collections', 'c', 'r'].includes(route) && await collectionsClick(t, d, colCtx)) return;
   if (d.tg) return togetherClick(t, r);
   if (d.cn) return connectClick(t);
+  if (d.dn) return dinnersClick(t);
 
   if (route === 'pantry' && await pantryClick(t, d, pctx)) return;
   if ('back' in d) return history.length > 1 ? history.back() : go('#/');
@@ -1626,7 +1631,7 @@ $app.addEventListener('click', async (e) => {
     }
     if (t.id === 'aiRecheck') { toast('Checking the 128bit server…'); return refreshEngines(true); }
     db.ai.models ||= {};
-    const label = (k) => ({ claude: 'Claude', gemini: 'Gemini', groq: 'Groq', cerebras: 'Cerebras', openrouter: 'OpenRouter' })[k];
+    const label = (k) => ({ claude: 'Claude', gemini: 'Gemini', groq: 'Groq', cerebras: 'Cerebras', openrouter: 'OpenRouter', grok: 'Grok' })[k];
     if (d.scan) {
       const k = d.scan; keepForm();
       (session.aiScan ||= {})[k] = { busy: true }; rerender();
@@ -2150,7 +2155,8 @@ if (Date.now() - (db.prefs.updateChecked || 0) > 6 * 3600000) setTimeout(() => c
 setTimeout(() => db.recipes.filter((r) => r.image && !r.photoFailed && (!r.photo || r.photoV !== PHOTO_VERSION)).slice(0, 8).forEach(ensurePhoto), 3000);
 
 initTogether({ db, save, toast, go, rerender, esc, award, celebrate, renderText, laneName, ctxFor, startTimer });
-initConnect({ db, save, toast, rerender, esc, aiToDraft, touchList });
+initDinners({ db, save, rerender, toast, go, byId, aiToDraft, planDays, addToList, pantrySet, pantryHave, listPool, openExternal, sync: () => runSync(), track });
+initConnect({ db, save, toast, rerender, esc, aiToDraft, touchList, shopFromAI });
 render();
 
 // ---------- computer extras: paste or drop a recipe anywhere ----------

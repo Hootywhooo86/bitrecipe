@@ -3,7 +3,7 @@
 --
 -- Each connection has its own secret key (only a hash is stored). A key can:
 --   read this person's recipes, pantry and grocery list; ADD recipes; leave
---   things in the inbox (dish ideas, grocery items) for the app to pick up.
+--   things in the inbox (dish ideas, grocery items, prices, a cart) for the app to pick up.
 -- It can't change or delete anything, and never touches other 128bit apps.
 create table if not exists public.bitrecipe_connections (
   id uuid primary key default gen_random_uuid(),
@@ -21,12 +21,14 @@ create index if not exists bitrecipe_connections_user on public.bitrecipe_connec
 create table if not exists public.bitrecipe_inbox (
   id uuid primary key default gen_random_uuid(),
   user_id text not null,
-  kind text not null check (kind in ('idea', 'grocery')),
+  kind text not null check (kind in ('idea', 'grocery', 'price', 'cart')),
   data jsonb not null,
   via text not null default '',
   created_at timestamptz not null default now(),
   constraint bitrecipe_inbox_size check (pg_column_size(data) < 20000)
 );
+alter table public.bitrecipe_inbox drop constraint if exists bitrecipe_inbox_kind_check; -- older installs only knew idea and grocery
+alter table public.bitrecipe_inbox add constraint bitrecipe_inbox_kind_check check (kind in ('idea', 'grocery', 'price', 'cart'));
 create index if not exists bitrecipe_inbox_user on public.bitrecipe_inbox (user_id, created_at);
 
 -- Sign-in style connecting (OAuth): the app shows a short code, the person types
@@ -142,7 +144,7 @@ language plpgsql security definer set search_path = '' as $$
 declare c public.bitrecipe_connections;
 begin c := public.bitrecipe_connect_check(k, 0); return c.name; end $$;
 
--- AI: recipes (without photos), pantry and grocery list.
+-- AI: recipes (without photos), pantry, grocery list and the current shopping request.
 create or replace function public.bitrecipe_connect_read(k text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare c public.bitrecipe_connections;
@@ -151,7 +153,7 @@ begin
   return jsonb_build_object(
     'recipes', coalesce((select jsonb_agg(i.data - 'photo' - 'image' - 'importDebug' order by i.modified desc)
       from public.bitrecipe_items i where i.user_id = c.user_id and i.kind = 'recipe' and not i.deleted and i.data is not null), '[]'::jsonb),
-    'profile', coalesce((select jsonb_build_object('pantryItems', i.data -> 'pantryItems', 'pantry', i.data -> 'pantry', 'fridge', i.data -> 'fridge')
+    'profile', coalesce((select jsonb_build_object('pantryItems', i.data -> 'pantryItems', 'pantry', i.data -> 'pantry', 'fridge', i.data -> 'fridge', 'shopReq', i.data -> 'shopReq')
       from public.bitrecipe_items i where i.user_id = c.user_id and i.kind = 'profile' and i.id = 'me' and not i.deleted), '{}'::jsonb),
     'grocery', coalesce((select jsonb_build_object('entries', i.data -> 'entries', 'manual', i.data -> 'manual')
       from public.bitrecipe_items i where i.user_id = c.user_id and i.kind = 'grocery' and i.id = 'list' and not i.deleted), '{}'::jsonb));

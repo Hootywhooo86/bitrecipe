@@ -33,6 +33,10 @@ const profileOf = (db) => ({
   streak: db.streak || null,
   quests: db.quests || null,
   collections: db.collections || null,
+  dinner: db.dinner || null,
+  prices: db.prices || null,
+  shopReq: db.shopReq || null,
+  cart: db.cart || null,
 });
 
 function localItems(db) {
@@ -85,7 +89,15 @@ function applyRemote(db, row, localNewer = false) {
       if (!db.quests || d.quests.day > db.quests.day) db.quests = d.quests;
       else if (d.quests.day === db.quests.day) { db.quests.claimed = { ...d.quests.claimed, ...db.quests.claimed }; db.quests.bonus = db.quests.bonus || d.quests.bonus; }
     }
+    // prices: the newest one for each item and shop wins, whichever device it came from
+    if (d.prices) {
+      db.prices ||= {};
+      for (const [k, shops] of Object.entries(d.prices)) for (const [s, e] of Object.entries(shops || {})) if (e?.at && !(db.prices[k]?.[s]?.at >= e.at)) (db.prices[k] ||= {})[s] = e;
+    }
     if (localNewer) return;
+    if (d.dinner) db.dinner = d.dinner;
+    if ('shopReq' in d) db.shopReq = d.shopReq;
+    if ('cart' in d) db.cart = d.cart;
     if (d.plan) db.plan = d.plan;
     if (d.leftovers) db.leftovers = d.leftovers;
     if (d.pantryItems) db.pantryItems = d.pantryItems;

@@ -1,9 +1,9 @@
 // bitrecipe AI chef: "what do you want to make?" in, a bitrecipe-format recipe out.
-// Engines, in the app's order: Gemini (default), OpenRouter free models, Groq, Cerebras, Claude.
+// Engines, in the app's order: Gemini (default), OpenRouter free models, Grok, Groq, Cerebras, Claude.
 // If Gemini fails, the request automatically moves on to OpenRouter's free models.
 //
 // The API keys live only here, as Edge Function secrets (any of them):
-// ANTHROPIC_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, CEREBRAS_API_KEY, OPENROUTER_API_KEY. The app calls this function with the signed-in 128bit
+// ANTHROPIC_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, CEREBRAS_API_KEY, OPENROUTER_API_KEY, XAI_API_KEY (Grok). The app calls this function with the signed-in 128bit
 // user's token; each account gets a daily limit (bitrecipe_ai_take in
 // supabase/bitrecipe-ai.sql) so nobody can run up the bill.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -22,6 +22,9 @@ const OPENROUTER_PREFER = [
   "nvidia/nemotron-3.5-super-vl:free", "baidu/ernie-5.5-flash-preview:free",
   "dots-studio/dots-3-note-preview:free", "particle-ai/particle-1:free",
 ];
+// Grok (xAI): the Responses API, https://docs.grok.com/docs/guides/structured-outputs
+const GROK_MODEL = Deno.env.get("XAI_MODEL") ?? "grok-4.7";
+const GROK_URL = "https://api.grok.com/v1/responses";
 // Gemini: generateContent with a JSON-schema response constraint.
 // Unless GEMINI_MODEL is set, pick the newest stable Flash model this key can use.
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "";
@@ -139,7 +142,7 @@ async function giveBack(auth: string): Promise<void> {
 }
 
 function buildPrompt(b: Record<string, unknown>): string {
-  const lines = [`What I want to make: ${String(b.prompt ?? "").slice(0, 600)}`];
+  const lines = [`What I want to make: ${String(b.prompt ?? "").slice(0, 1200)}`];
   if (b.servings) lines.push(`Servings: ${Number(b.servings)}`);
   if (b.diet) lines.push(`Diet / allergies / avoid: ${String(b.diet).slice(0, 300)}`);
   if (b.time) lines.push(`Time I have: ${String(b.time).slice(0, 60)}`);
@@ -293,6 +296,31 @@ async function withOpenRouter(p: string, m?: string, images: Img[] = []): Promis
   throw last ?? fail(502, "OpenRouter has no free model available right now. Try another engine.");
 }
 
+// One Grok call, for recipes and for short answers.
+async function grokJSON(system: string, user: string, name: string, schema: Record<string, unknown>, maxTokens: number, capMs: number, m?: string) {
+  let res: Response;
+  try {
+    res = await fetch(GROK_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${Deno.env.get("XAI_API_KEY")}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: m || GROK_MODEL, max_output_tokens: maxTokens, store: false, input: [{ role: "system", content: system }, { role: "user", content: user }], text: { format: { type: "json_schema", name, schema, strict: true } } }),
+      signal: AbortSignal.timeout(capMs),
+    });
+  } catch { throw fail(504, "Couldn't reach Grok. Try again."); }
+  const j = await res.json().catch(() => null);
+  if (res.status === 401 || res.status === 403 || (res.status === 400 && /api key/i.test(JSON.stringify(j ?? "")))) throw fail(503, "Grok isn't connected yet (XAI_API_KEY secret missing or wrong, or the account has no credits).");
+  if (res.status === 429) throw fail(429, "Grok is busy or out of credits. Try another engine.");
+  if (res.status === 404) throw fail(502, `Grok can't find the model ${m || GROK_MODEL}. Set the XAI_MODEL secret.`);
+  if (!res.ok) throw fail(502, `Grok error ${res.status}. Try again.`);
+  const text = ((j?.output ?? []) as any[]).filter((o) => o?.type === "message").flatMap((o) => o.content ?? []).map((c) => c?.text ?? "").join("").trim();
+  if (!text) throw fail(502, "Grok didn't send an answer. Try again.");
+  return { data: JSON.parse(text), model: String(j?.model ?? m ?? GROK_MODEL) };
+}
+async function withGrok(p: string, m?: string): Promise<{ recipe: Recipe; model: string }> {
+  const out = await grokJSON(SYSTEM, p, "bitrecipe_recipe", RECIPE_SCHEMA, 16000, 110_000, m);
+  return { recipe: normalize(out.data), model: out.model };
+}
+
 // Fill anything a less strict engine left out, so the app always gets a valid recipe.
 function normalize(x: Record<string, unknown>): Recipe {
   const arr = (v: unknown) => (Array.isArray(v) ? v : []);
@@ -420,11 +448,12 @@ async function geminiWith(model: string, prompt: string, images: Img[] = []): Pr
 const ENGINES = {
   claude: { key: "ANTHROPIC_API_KEY", run: withClaude },
   gemini: { key: "GEMINI_API_KEY", run: withGemini },
+  grok: { key: "XAI_API_KEY", run: withGrok },
   groq: { key: "GROQ_API_KEY", run: withGroq },
   cerebras: { key: "CEREBRAS_API_KEY", run: withCerebras },
   openrouter: { key: "OPENROUTER_API_KEY", run: withOpenRouter },
 } as const;
-const ORDER = ["gemini", "openrouter", "groq", "cerebras", "claude"] as const;
+const ORDER = ["gemini", "openrouter", "grok", "groq", "cerebras", "claude"] as const;
 // Where a failed request goes next (only engines that have a key are used).
 const BACKUP: Partial<Record<string, string>> = { gemini: "openrouter" };
 type Engine = typeof ORDER[number];
@@ -444,6 +473,7 @@ async function modelsFor(engine: Engine): Promise<string[]> {
   if (engine === "claude") return CLAUDE_MODELS;
   if (engine === "gemini") return (await geminiModels()).ranked;
   if (engine === "openrouter") return await openRouterModels();
+  if (engine === "grok") return [...new Set([GROK_MODEL, "grok-4.7", "grok-4.6", "grok-4.5"])];
   const [current, url, key] = engine === "groq"
     ? [GROQ_MODEL, "https://api.groq.com/openai/v1/models", "GROQ_API_KEY"]
     : [CEREBRAS_MODEL, "https://api.cerebras.ai/v1/models", "CEREBRAS_API_KEY"];
@@ -531,19 +561,50 @@ const PLAN_SCHEMA = strictObj({
   days: { type: "array", items: strictObj({ day: { type: "integer" }, recipeId: { type: "string" }, why: { type: "string" } }) },
 });
 
-async function askCompat(engine: "groq" | "cerebras" | "openrouter", system: string, user: string, schema: Record<string, unknown>) {
-  const [url, key, model] = engine === "groq" ? [GROQ_URL, "GROQ_API_KEY", GROQ_MODEL]
+// Budget dinners: a few dishes that share ingredients.
+const DINNERS_SCHEMA = strictObj({
+  dinners: { type: "array", items: strictObj({
+    title: { type: "string" }, desc: { type: "string", description: "one sentence, max 20 words" }, minutes: { type: "integer" },
+    method: { type: "string", description: "main equipment, from the cook's list if they gave one" },
+    covers: { type: "string", description: "the craving this dinner answers, copied exactly, or empty" },
+    vegetarian: { type: "boolean" },
+    ingredients: { type: "array", items: strictObj({
+      item: { type: "string", description: "plain shop name, singular for counted things: ground beef, onion, corn tortilla" },
+      qty: NUM_OR_NULL, unit: { type: "string", enum: UNITS },
+      guess: { ...NUM_OR_NULL, description: "rough Canadian dollar price of the one normal pack you'd buy, or null" },
+    }) },
+  }) },
+});
+// Prices read from a flyer, shelf label, receipt or a shop's app.
+const PRICES_SCHEMA = strictObj({
+  store: { type: "string", description: "shop name if it's shown, else empty" },
+  prices: { type: "array", items: strictObj({
+    item: { type: "string", description: "matching item from the shopping list, copied exactly, or a plain name if none matches" },
+    product: { type: "string", description: "product name as printed" },
+    price: { type: "number", description: "dollars for one pack, or per kg when by_weight" },
+    size: NUM_OR_NULL, unit: { type: "string", enum: UNITS },
+    by_weight: { type: "boolean", description: "true only when the price is per kg" },
+  }) },
+});
+
+type Ask = { order?: readonly Engine[]; tokens?: number; capMs?: number; images?: Img[] };
+async function askCompat(engine: "groq" | "cerebras" | "openrouter", system: string, user: string, schema: Record<string, unknown>, opt: Ask = {}) {
+  const [url, key, first] = engine === "groq" ? [GROQ_URL, "GROQ_API_KEY", GROQ_MODEL]
     : engine === "cerebras" ? ["https://api.cerebras.ai/v1/chat/completions", "CEREBRAS_API_KEY", CEREBRAS_MODEL]
     : ["https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY", (await openRouterModels())[0]];
+  // only a free model that can see may read photos
+  const model = opt.images?.length ? (await openRouterModels()).find((id) => /-vl|vision|gemma-3|llama-4/i.test(id)) : first;
+  if (!model) throw fail(502, "OpenRouter has no free model that reads photos");
+  const content = opt.images?.length ? [...opt.images.map((i) => ({ type: "image_url", image_url: { url: `data:${i.mime};base64,${i.data}` } })), { type: "text", text: user }] : user;
   const call = (strict: boolean) => fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${Deno.env.get(key)}`, "Content-Type": "application/json", ...(engine === "openrouter" ? { "X-Title": "bitrecipe" } : {}) },
     body: JSON.stringify({
-      model, [engine === "openrouter" ? "max_tokens" : "max_completion_tokens"]: 4000,
-      messages: [{ role: "system", content: strict ? system : `${system}\n\nReply with only JSON matching this schema:\n${JSON.stringify(schema)}` }, { role: "user", content: user }],
+      model, [engine === "openrouter" ? "max_tokens" : "max_completion_tokens"]: opt.tokens ?? 4000,
+      messages: [{ role: "system", content: strict ? system : `${system}\n\nReply with only JSON matching this schema:\n${JSON.stringify(schema)}` }, { role: "user", content }],
       response_format: strict ? { type: "json_schema", json_schema: { name: "answer", strict: true, schema } } : { type: "json_object" },
     }),
-    signal: AbortSignal.timeout(40_000),
+    signal: AbortSignal.timeout(opt.capMs ?? 40_000),
   });
   let res = await call(true);
   if (res.status === 400 || res.status === 422) res = await call(false);
@@ -553,7 +614,7 @@ async function askCompat(engine: "groq" | "cerebras" | "openrouter", system: str
   return { data: JSON.parse(text), engine, model: j?.model ?? model };
 }
 
-async function askGemini(system: string, user: string, schema: Record<string, unknown>) {
+async function askGemini(system: string, user: string, schema: Record<string, unknown>, opt: Ask = {}) {
   let last: unknown;
   for (const model of (await geminiModels()).ranked.slice(0, 2)) {
     const thinking = geminiThinking(model);
@@ -562,10 +623,10 @@ async function askGemini(system: string, user: string, schema: Record<string, un
       headers: { "x-goog-api-key": Deno.env.get("GEMINI_API_KEY")!, "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { maxOutputTokens: 4000, responseMimeType: "application/json", responseJsonSchema: schema, ...(thinking ? { thinkingConfig: thinking } : {}) },
+        contents: [{ role: "user", parts: [...(opt.images ?? []).map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })), { text: user }] }],
+        generationConfig: { maxOutputTokens: opt.tokens ?? 4000, responseMimeType: "application/json", responseJsonSchema: schema, ...(thinking ? { thinkingConfig: thinking } : {}) },
       }),
-      signal: AbortSignal.timeout(40_000),
+      signal: AbortSignal.timeout(opt.capMs ?? 40_000),
     });
     const j = await res.json().catch(() => null);
     if (!res.ok) { last = fail(502, `gemini error ${res.status}`); if (res.status === 404 || res.status === 400) continue; throw last; }
@@ -575,13 +636,20 @@ async function askGemini(system: string, user: string, schema: Record<string, un
   throw last ?? fail(502, "gemini had no model");
 }
 
-async function askJSON(system: string, user: string, schema: Record<string, unknown>) {
+async function askJSON(system: string, user: string, schema: Record<string, unknown>, opt: Ask = {}) {
   const avail = configured();
   const errors: string[] = [];
-  for (const e of ["groq", "gemini", "openrouter", "cerebras"] as const) {
-    if (!avail[e]) continue;
-    try { return e === "gemini" ? await askGemini(system, user, schema) : await askCompat(e, system, user, schema); }
-    catch (err) { errors.push(`${e}: ${(err as Error).message}`); log({ helper: e, ok: false, error: (err as Error).message.slice(0, 160) }); }
+  const t0 = Date.now();
+  for (const e of opt.order ?? (["groq", "gemini", "openrouter", "grok", "cerebras"] as const)) {
+    if (!avail[e] || e === "claude" || (opt.images?.length && e !== "gemini" && e !== "openrouter")) continue;
+    const left = 125_000 - (Date.now() - t0); // stay inside the server's 150 s limit
+    if (left < 10_000) break;
+    const o = { ...opt, capMs: Math.min(opt.capMs ?? 40_000, left) };
+    try {
+      if (e === "gemini") return await askGemini(system, user, schema, o);
+      if (e === "grok") return { ...(await grokJSON(system, user, "answer", schema, o.tokens ?? 4000, o.capMs)), engine: "grok" };
+      return await askCompat(e, system, user, schema, o);
+    } catch (err) { errors.push(`${e}: ${(err as Error).message}`); log({ helper: e, ok: false, error: (err as Error).message.slice(0, 160) }); }
   }
   throw fail(502, errors.length ? `The AI helpers are busy right now. Try again in a minute. (${errors.join("; ")})` : "No AI engine is set up on the server.");
 }
@@ -638,6 +706,50 @@ async function helperTask(body: Record<string, unknown>) {
       .filter((x) => ids.has(String(x.recipeId)) && Number.isInteger(x.day) && (x.day as number) >= 0 && (x.day as number) < days.length)
       .map((x) => ({ day: x.day as number, recipeId: String(x.recipeId), why: String(x.why || "").slice(0, 80) }));
     return { plan, engine: out.engine, model: out.model };
+  }
+  if (task === "dinners") {
+    const words = (v: unknown, n: number, len = 80) => (Array.isArray(v) ? v : []).slice(0, n).map((x) => String(x).replace(/\s+/g, " ").trim().slice(0, len)).filter(Boolean);
+    const count = Math.min(7, Math.max(1, Math.round(Number(body.count) || 5)));
+    const family = Math.min(20, Math.max(1, Math.round(Number(body.family) || 4)));
+    const line = (label: string, v: string[]) => (v.length ? `${label}: ${v.join("; ")}` : "");
+    const first = ORDER.find((e) => e === body.engine);
+    const order = [...new Set([...(first ? [first] : []), ...ORDER])];
+    const out = await askJSON(
+      `You plan cheap, good home dinners for a Canadian family. Suggest exactly ${count} different dinner${count > 1 ? "s" : ""}, each serving ${family}.
+- ALLERGIES are absolute: no ingredient may contain them, not even as an option, sauce, stock or garnish. "Never use" items are also banned.
+- Each craving must be answered by at least one dinner; copy the craving into "covers" for that dinner.
+- Keep the whole shop under the budget. Reuse ingredients across dinners so packs get finished, and use what's at home first.
+- Only use the equipment listed, if any, and mix it across the week.
+- List every ingredient with the amount for ${family} people. Use the same plain name for the same ingredient in every dinner, and the names from the price list or kitchen when they fit.
+- "guess" is a rough price for the one pack a shopper would buy; null if you don't know.`,
+      [`Budget for the shop: $${Math.max(0, Number(body.budget) || 0) || "not set"}`,
+        line("ALLERGIES", words(body.allergies, 20)), line("Never use", words(body.never, 40)), line("Cravings to cover", words(body.want, 7)),
+        line("Use these proteins", words(body.use, 12)), line("Already have these proteins, plan around them first", words(body.haveProtein, 12)),
+        body.veg ? `At least ${Math.min(count, Number(body.veg) || 0)} vegetarian` : "", body.minutes ? `Each ready within ${Number(body.minutes)} minutes` : "", body.kids ? "Kid-friendly" : "",
+        line("Equipment available", words(body.cook, 14)), line("In the kitchen already", words(body.have, 60)),
+        line("Dinners already in this plan (share their ingredients, don't repeat them)", words(body.keep, 7, 300)),
+        line("Don't suggest any of these again", words(body.avoid, 80)), line("Dishes they liked", words(body.liked, 20)),
+        line("Known shelf prices", words(body.prices, 60, 90))].filter(Boolean).join("\n"),
+      DINNERS_SCHEMA, { order, tokens: 9000, capMs: 60_000 });
+    const dinners = ((out.data as { dinners?: unknown[] }).dinners ?? []).map((x) => x as Record<string, any>).filter((x) => x?.title && Array.isArray(x.ingredients)).slice(0, count).map((x) => ({
+      title: String(x.title).slice(0, 80), desc: String(x.desc || "").slice(0, 200), minutes: Math.max(0, Math.round(Number(x.minutes) || 0)), method: String(x.method || "").slice(0, 40), covers: String(x.covers || "").slice(0, 80), vegetarian: !!x.vegetarian,
+      ingredients: x.ingredients.filter((i: any) => i?.item).slice(0, 25).map((i: any) => ({ item: String(i.item).slice(0, 60), qty: typeof i.qty === "number" && i.qty > 0 ? i.qty : null, unit: UNITS.includes(i.unit) ? i.unit : "", guess: typeof i.guess === "number" && i.guess > 0 && i.guess < 200 ? Math.round(i.guess * 100) / 100 : null })),
+    })).filter((x) => x.ingredients.length);
+    if (!dinners.length) throw fail(502, "The AI couldn't plan those dinners. Loosen a rule or try again.");
+    return { dinners, engine: out.engine, model: out.model };
+  }
+  if (task === "prices") {
+    const images = readImages(body.images);
+    if (!images.length) throw fail(400, "Add a photo of the prices first.");
+    const want = (Array.isArray(body.items) ? body.items : []).slice(0, 80).map((x) => String(x).slice(0, 60));
+    const out = await askJSON(
+      "You read grocery prices from photos and screenshots: flyers, shelf labels, receipts, shop apps. Copy only prices you can clearly read; never guess or fill in a missing one. Skip anything unclear. For a multi-buy like 2/$5 give the price of one. Convert a price per 100 g or per lb to per kg and set by_weight. For a pack, give the pack price with its size and unit. Prices of non-food items can be skipped.",
+      `Shopping list (match to these where it's truly the same food):\n${want.join("\n") || "(empty: use plain names)"}`,
+      PRICES_SCHEMA, { order: ["gemini", "openrouter"], tokens: 6000, capMs: 60_000, images });
+    const d = out.data as { store?: string; prices?: unknown[] };
+    const prices = (d.prices ?? []).map((x) => x as Record<string, any>).filter((x) => x?.item && Number(x.price) > 0 && Number(x.price) < 1000).slice(0, 80)
+      .map((x) => ({ item: String(x.item).slice(0, 60), product: String(x.product || "").slice(0, 100), price: Math.round(Number(x.price) * 100) / 100, size: Number(x.size) > 0 ? Number(x.size) : null, unit: UNITS.includes(x.unit) ? x.unit : "", kg: !!x.by_weight }));
+    return { store: String(d.store || "").slice(0, 40), prices, engine: out.engine, model: out.model };
   }
   throw fail(400, "Unknown task.");
 }
@@ -710,7 +822,7 @@ Deno.serve(async (req) => {
     return reply(200, { check: await checkEngines(picks), limit: DAILY_LIMIT });
   }
   // swaps, nutrition, meal plans and recipe ideas: quick answers, no daily allowance used
-  if (["swap", "nutrition", "plan", "ideas"].includes(String(body.task))) {
+  if (["swap", "nutrition", "plan", "ideas", "dinners", "prices"].includes(String(body.task))) {
     if (!(await isUser(auth))) return reply(401, { error: "Sign in to your 128bit account to use the AI helpers." });
     const t1 = Date.now();
     try {

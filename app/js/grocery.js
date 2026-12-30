@@ -78,7 +78,7 @@ export function buildList(recipes, entries, manual = [], system = 'orig', pantry
     if (!parts.length && g.loose) parts.push('some');
     const name = g.counts[''] ? itemText({ item: g.item, unit: '', qty: g.counts[''] }) : g.item;
     const inPantry = pantry.has(g.key);
-    return { key: g.key, item: name, amount: parts.join(' + '), missing: g.missing && parts.length === 1 && parts[0].startsWith('??'), from: [...g.from], aisle: inPantry ? PANTRY_AISLE : aisleOf(g.item), pantry: inPantry };
+    return { key: g.key, item: name, amount: parts.join(' + '), need: { g: g.mass, ml: g.vol, n: g.counts[''] || 0 }, missing: g.missing && parts.length === 1 && parts[0].startsWith('??'), from: [...g.from], aisle: inPantry ? PANTRY_AISLE : aisleOf(g.item), pantry: inPantry };
   });
   for (const m of manual) lines.push({ key: 'm:' + m.id, item: m.text, amount: '', from: ['added by you'], aisle: aisleOf(m.text), manual: m.id });
   const order = [...AISLES.map((a) => a[0]), 'Other', PANTRY_AISLE];

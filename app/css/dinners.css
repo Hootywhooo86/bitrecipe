@@ -1,0 +1,32 @@
+/* BUDGET DINNERS (#/dinners) */
+.dn > .seg-ctl { margin-bottom: 14px; }
+.dn .seg-ctl i { font-style: normal; opacity: .75; }
+.dn .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.dn .chip { color: var(--ink); min-height: 40px; padding: 5px 12px; }
+.dn .chip.on { background: var(--accent2); color: var(--on-accent2); border-color: var(--accent2); }
+.dn .chip.avoid { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.dn-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
+.dn-num span { display: block; font-family: var(--px); font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.dn-num .field { width: 100%; }
+.dn .field.dn-in { display: inline-block; width: 62px; padding: 4px 6px; }
+.dn-rules { width: 100%; margin-top: 12px; }
+.dn-form { padding: 6px 0 4px; }
+.dn-form .lbl { display: block; margin: 14px 0 6px; }
+.dn-form > .field { width: 100%; margin-top: 8px; }
+.dn-sum .quest { margin: 10px 0; }
+.dn-sum .flag, .dn-sum .btn { margin-top: 10px; }
+.dn-slot { border-left: 5px solid var(--edge); }
+.dn-slot.good { border-left-color: var(--good); }
+.dn-slot p { margin-top: 6px; }
+.dn-slot > .pill { margin-top: 8px; }
+.dn-ing { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
+.dn-line { border-bottom: 2px solid var(--edge); }
+.dn-line > button { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 48px; padding: 8px 0; background: none; border: 0; color: var(--ink); font: inherit; text-align: left; }
+.dn-line > button .small { max-width: 45%; text-align: right; }
+.dn-edit { padding: 4px 0 14px; }
+.dn-shop { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; align-items: center; padding: 8px 0; }
+.dn-shop .pill { justify-self: end; }
+.dn-shop .field { width: 100%; min-width: 0; }
+.dn-shop p { grid-column: 1 / -1; }
+.dn-read { gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--edge); }
+.dn .cn-say { margin: 0; }

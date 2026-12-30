@@ -11,6 +11,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const MORE = [
   { group: 'cook', icon: '✨', label: 'AI CHEF', desc: 'Tell it what you fancy, get a full recipe.', go: '#/ai' },
+  { group: 'cook', icon: '💲', label: 'BUDGET DINNERS', desc: 'Plan the week, compare shops, fill a cart.', go: '#/dinners' },
   { group: 'cook', icon: '🔌', label: 'CONNECT AN AI', desc: 'Talk recipes over in Muse or Grok, send them here.', go: '#/connect' },
   { group: 'cook', icon: '🧊', label: 'WHAT CAN I MAKE?', desc: 'Tick what’s in your fridge, find matching recipes.', go: '#/fridge' },
   { group: 'cook', icon: '✍', label: 'WRITE MY OWN', desc: 'Type up a family recipe step by step.', id: 'writeNew' },
@@ -118,6 +119,7 @@ const NO_BAR = ['r', 'f', 'review', 'edit'];
 const routeOf = (hash = location.hash) => hash.replace(/^#\/?/, '').split('/')[0] || '';
 function tabFor(route) {
   if (route === '') return 'home';
+  if (route === 'dinners') return 'plan';
   if (['plan', 'add', 'list', 'more'].includes(route)) return route;
   return 'more'; // everything else is reached from More
 }
