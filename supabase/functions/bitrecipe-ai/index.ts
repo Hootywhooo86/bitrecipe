@@ -883,6 +883,10 @@ function readImages(x: unknown): Img[] {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method === "GET" && new URL(req.url).searchParams.get("check") === "flyers") { // can this server still read the flyers? (remembered for hours)
+    const rows = await flyerSearch("milk", "T5J").catch(() => null);
+    return reply(200, { flyers: !!rows?.length, offers: rows?.length ?? 0 });
+  }
   if (req.method === "GET") return reply(200, { engines: configured(), limit: DAILY_LIMIT });
   if (req.method !== "POST") return reply(405, { error: "POST only" });
   const auth = req.headers.get("Authorization") ?? "";
