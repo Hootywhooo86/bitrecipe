@@ -96,11 +96,25 @@ jobs:
           Click 200 390; Snap "real-3-after-click"
           Click 480 62; Snap "real-4-list"
           Click 410 62; Click 200 134; [System.Windows.Forms.SendKeys]::SendWait("egg"); Start-Sleep 1; Snap "real-5-search"
-          Click 200 420; Start-Sleep 2; Snap "real-6-import"
-          [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+          # Bring in a backup through the real Windows file picker
+          $file = "$env:RUNNER_TEMP\bitrecipe-backup.json"
+          [IO.File]::WriteAllText($file, '{"app":"bitrecipe","db":{"recipes":[{"id":"t1","title":"Crème Brûlée","servings":2,"time":{"total":45},"ingredients":[{"id":"e","item":"egg yolk","qty":3}],"steps":[{"text":"Whisk {e}."}]}]}}')
+          Click 200 361; Start-Sleep 2; Snap "real-6-picker"
+          [System.Windows.Forms.SendKeys]::SendWait($file); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2; Snap "real-7-imported"
+          $saved = Get-Content "$env:APPDATA\RecipixBlood\data.json" -Raw -Encoding utf8 | ConvertFrom-Json
+          "Saved recipes: $($saved.recipes.Count)"
+          if ($saved.recipes.Count -ne 4) { "Import didn't save"; $p.Kill(); exit 1 }
           [void]$p.CloseMainWindow()
           if (-not $p.WaitForExit(10000)) { "Didn't close when asked"; $p.Kill(); exit 1 }
           "Closed cleanly, code $($p.ExitCode)"
+          # Open it again: recipes must still be there, and a timer must really count down
+          $env:RECIPIX_SHOW = "cook"
+          $p = Start-Process out\recipix-blood.exe -PassThru; Start-Sleep 5; $p.Refresh()
+          [void][W]::SetForegroundWindow($p.MainWindowHandle)
+          Click 200 287; Snap "real-8-timer"; Start-Sleep 4; Snap "real-9-timer-later"
+          Click 410 62; Snap "real-10-reopened"
+          [void]$p.CloseMainWindow()
+          if (-not $p.WaitForExit(10000)) { "Didn't close when asked"; $p.Kill(); exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: recipix-blood, path: blood/out }
