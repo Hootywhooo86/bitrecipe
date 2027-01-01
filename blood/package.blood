@@ -15,4 +15,6 @@ Package {
         Dep { name: "ui.app", source: .Blood, allow_ffi: true }
         Dep { name: "ui.desktop", source: .Blood, allow_ffi: true }
     ]
+    // no black console window behind the app
+    ffi: Ffi { windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] } }
 }

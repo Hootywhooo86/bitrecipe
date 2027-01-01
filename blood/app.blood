@@ -125,13 +125,17 @@ const GOLD: u32 = 0xfacc15
 const GREEN: u32 = 0x22c55e
 
 priv fn words(size: f32, color: u32) -> ui.Style { ui.Style { font: ui.Font.sized(size, ui.FACE_REGULAR), color: rgb(color) } }
+/// Jersey 10's dots are 75/1400 of its size, so only these sizes land on whole screen dots and stay crisp.
+const SMALL: f32 = 18.6667
+const BIG: f32 = 37.3333
+const HUGE: f32 = 56.0
 priv fn pixel(size: f32, color: u32) -> ui.Style { ui.Style { font: ui.Font.sized(size, PIXEL), color: rgb(color) } }
 priv fn panel(border: u32) -> ui.Style { ui.Style { bg: rgb(PANEL), border: rgb(border), border_w: 2.0, pad: ui.Insets.all(14.0) } }
 
 priv fn btn(mut v: ui.View<Msg>, key: str, label: str, color: u32, ink: u32, wide: bool, move msg: Msg) {
     let base = ui.Color.from_rgb(color, 1.0)
     let st = v.style(ui.Style {
-        font: ui.Font.aligned(20.0, PIXEL, .Center), color: rgb(ink), bg: .Some(base)
+        font: ui.Font.aligned(SMALL, PIXEL, .Center), color: rgb(ink), bg: .Some(base)
         hover_bg: .Some(ui.Color.over_srgb(base, ui.Color.from_rgb(0xffffff, 1.0), 0.12))
         pressed_bg: .Some(ui.Color.over_srgb(base, ui.Color.from_rgb(0, 1.0), 0.2))
         border: rgb(EDGE), border_w: 2.0, pad: ui.Insets.xy(16.0, 11.0)
@@ -139,7 +143,7 @@ priv fn btn(mut v: ui.View<Msg>, key: str, label: str, color: u32, ink: u32, wid
     v.button_box(key, label, if wide { .Fill } else { .Hug }, .Hug, st, move msg)
 }
 priv fn heading(mut v: ui.View<Msg>, key: str, text: str) {
-    let st = v.style(pixel(20.0, RED))
+    let st = v.style(pixel(SMALL, RED))
     v.text(key, text, st)
 }
 priv fn para(mut v: ui.View<Msg>, key: str, text: str, size: f32, color: u32) {
@@ -151,8 +155,13 @@ priv fn tick(mut v: ui.View<Msg>, i: u64, text: str, on: bool, move msg: Msg) {
     let row = v.style(ui.Style { pad: ui.Insets.xy(6.0, 9.0), hover_bg: rgb(0x1d1d38), bg: rgb(PANEL) })
     v.row_ix(i, ui.Box { gap: 12.0, align: .Center, style: row }) { mut v =>
         v.on_click(move msg)
-        let mark = v.style(ui.Style { font: ui.Font.aligned(15.0, ui.FACE_BOLD, .Center), color: rgb(BG), bg: rgb(if on { GREEN } else { BG }), border: rgb(if on { GREEN } else { MUTED }), border_w: 2.0 })
-        v.text_box("box", if on { "✓" } else { " " }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, mark)
+        let mark = v.style(ui.Style { bg: rgb(if on { GREEN } else { BG }), border: rgb(if on { GREEN } else { MUTED }), border_w: 2.0 })
+        v.col("box", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center, style: mark }) { mut v =>
+            if on {
+                let inner = v.style(ui.Style { bg: rgb(BG) })
+                v.col("on", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: 10.0 }, style: inner }) { _ => () }
+            }
+        }
         para(mut v, "what", text, 16.0, if on { MUTED } else { INK })
     }
 }
@@ -180,9 +189,9 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
 priv fn top(s: State, mut v: ui.View<Msg>) {
     let bar = v.style(ui.Style { bg: rgb(PANEL), border: rgb(EDGE), border_w: 2.0, pad: ui.Insets.xy(14.0, 10.0) })
     v.row("top", ui.Box { gap: 8.0, align: .Center, style: bar }) { mut v =>
-        let name = v.style(pixel(30.0, GOLD))
+        let name = v.style(pixel(BIG, GOLD))
         v.text("name", "RECIPIX", name)
-        let tag = v.style(pixel(15.0, RED))
+        let tag = v.style(pixel(SMALL, RED))
         v.text("tag", "BLOOD TEST", tag)
         v.space()
         let todo: u64 = 0
@@ -200,7 +209,7 @@ priv fn bottom(s: State, mut v: ui.View<Msg>) {
             let rang = s.timers[i].rang
             let st = v.style(ui.Style { bg: rgb(if rang { GOLD } else { BG }), pad: ui.Insets.xy(12.0, 8.0) })
             v.row_ix(i, ui.Box { gap: 10.0, align: .Center, style: st }) { mut v =>
-                let face = v.style(pixel(24.0, if rang { BG } else { GOLD }))
+                let face = v.style(pixel(SMALL, if rang { BG } else { GOLD }))
                 v.text("clock", if rang { "TIME IS UP" } else { clock(s.left(i)) }, face)
                 para(mut v, "label", s.timers[i].label, 16.0, if rang { BG } else { INK })
                 btn(mut v, "stop", if rang { "OK" } else { "STOP" }, PANEL, INK, false, .StopTimer(i))
@@ -228,7 +237,7 @@ priv fn home(s: State, mut v: ui.View<Msg>) {
         let card = v.style(panel(EDGE).with_hover_bg(ui.Color.from_rgb(0x1d1d38, 1.0)))
         v.col_ix(i, ui.Box { gap: 6.0, style: card }) { mut v =>
             v.on_click(.Open(i))
-            let t = v.style(pixel(24.0, INK))
+            let t = v.style(pixel(SMALL, INK))
             v.text_box("title", s.data.recipes[i].title, .Fill, .Hug, t)
             para(mut v, "about", about(s.data.recipes[i]), 14.0, MUTED)
         }
@@ -247,12 +256,12 @@ priv fn about(r: Recipe) -> str {
 priv fn recipe(s: State, mut v: ui.View<Msg>) {
     let r = s.data.recipes[s.open].clone()
     let f = s.factor()
-    let t = v.style(pixel(32.0, INK))
+    let t = v.style(pixel(BIG, INK))
     v.text_box("title", r.title, .Fill, .Hug, t)
     para(mut v, "about", about(r), 14.0, MUTED)
     v.row("serves", ui.Box { gap: 10.0, align: .Center }) { mut v =>
         btn(mut v, "less", "-", PANEL, INK, false, .Fewer)
-        let n = v.style(pixel(24.0, GOLD))
+        let n = v.style(pixel(SMALL, GOLD))
         v.text("n", "${amount(s.servings, "")} ${r.label}", n)
         btn(mut v, "more", "+", PANEL, INK, false, .More)
     }
@@ -271,7 +280,7 @@ priv fn recipe(s: State, mut v: ui.View<Msg>) {
         heading(mut v, "h", "METHOD")
         for i in 0..r.steps.len() {
             v.row_ix(i, ui.Box { gap: 12.0 }) { mut v =>
-                let n = v.style(pixel(22.0, GOLD))
+                let n = v.style(pixel(SMALL, GOLD))
                 v.text_box("n", "${i + 1}", .Fixed { pt: 26.0 }, .Hug, n)
                 para(mut v, "text", step_text(r, r.steps[i].text, f), 16.0, INK)
             }
@@ -284,7 +293,7 @@ priv fn cook(s: State, mut v: ui.View<Msg>) {
     let st = r.steps[s.step].clone()
     let many = r.steps.len()
     ui.kit.progress_bar(mut v, "bar", (s.step + 1).to_f32() / many.to_f32(), 0.0, .Dark)
-    let small = v.style(pixel(20.0, RED))
+    let small = v.style(pixel(SMALL, RED))
     v.text("where", if st.lane.is_empty() { "STEP ${s.step + 1} OF $many" } else { "STEP ${s.step + 1} OF $many  ·  ${st.lane}" }, small)
     let card = v.style(panel(GOLD))
     v.col("card", ui.Box { gap: 16.0, style: card }) { mut v =>
@@ -298,9 +307,9 @@ priv fn cook(s: State, mut v: ui.View<Msg>) {
 }
 
 priv fn finished(s: State, mut v: ui.View<Msg>) {
-    let big = v.style(pixel(48.0, GOLD))
+    let big = v.style(pixel(HUGE, GOLD))
     v.text("big", "QUEST COMPLETE", big)
-    let xp = v.style(pixel(32.0, GREEN))
+    let xp = v.style(pixel(BIG, GREEN))
     v.text("xp", "+50 XP", xp)
     para(mut v, "what", "${s.data.recipes[s.open].title}, cooked ${s.data.recipes[s.open].cooked}x. You have ${s.data.xp} XP.", 16.0, INK)
     btn(mut v, "home", "BACK TO MY RECIPES", RED, INK, true, .Go(.Home))

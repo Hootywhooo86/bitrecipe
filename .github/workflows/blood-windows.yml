@@ -78,10 +78,26 @@ jobs:
           if ($p.HasExited) { "Closed by itself, code $($p.ExitCode)"; exit 1 }
           "Window: '$($p.MainWindowTitle)'  memory: {0:N0} MB" -f ($p.WorkingSet64 / 1MB)
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $b.Size)
-          $img.Save("$PWD\out\real-window.png")
+          Add-Type 'using System; using System.Runtime.InteropServices; public struct R { public int L, T, Rt, B; } public static class W { [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e); }'
+          function Snap($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $b.Size)
+            $img.Save("$PWD\out\$name.png")
+          }
+          function Click($x, $y) {
+            $r = New-Object R; [void][W]::GetWindowRect($p.MainWindowHandle, [ref]$r)
+            [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ($r.L + $x), ($r.T + $y)
+            Start-Sleep -Milliseconds 300; [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
+          }
+          [void][W]::SetForegroundWindow($p.MainWindowHandle)
+          Snap "real-1-home"
+          Click 200 300; Snap "real-2-noodles"
+          Click 200 390; Snap "real-3-after-click"
+          Click 480 62; Snap "real-4-list"
+          Click 410 62; Click 200 134; [System.Windows.Forms.SendKeys]::SendWait("egg"); Start-Sleep 1; Snap "real-5-search"
+          Click 200 420; Start-Sleep 2; Snap "real-6-import"
+          [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
           [void]$p.CloseMainWindow()
           if (-not $p.WaitForExit(10000)) { "Didn't close when asked"; $p.Kill(); exit 1 }
           "Closed cleanly, code $($p.ExitCode)"

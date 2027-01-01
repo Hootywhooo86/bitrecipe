@@ -151,7 +151,11 @@ pub fn Ingredient.line(i: Ingredient, factor: f64, part: f64) -> str {
     if !i.loose.is_empty() { return "${i.item} (${i.loose})" }
     let .Some(base) = i.qty else { return i.item.clone() }
     let q = base * factor * part
+    // nobody cracks an eighth of an egg: whole things go to the nearest half
+    if i.unit.is_empty() && q > 0.5 { q = (q * 2.0 + 0.5).to_u64().to_f64() / 2.0 }
     let n = amount(q, i.unit)
+    // "1 cup" even when the exact amount is 1.04
+    if n == "1" { q = 1.0 }
     if i.qty2 is .Some(hi) { n.push("–"); n.push(amount(hi * factor * part, i.unit)) }
     if i.unit.is_empty() {
         let words = i.item.split(" ").len()

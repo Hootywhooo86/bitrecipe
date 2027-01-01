@@ -21,6 +21,12 @@ test "scaling changes the amount and the word" {
     assert Ingredient { item: "basil" }.line(2.0, 1.0) == "basil"
     assert Ingredient { item: "garlic", unit: "clove", qty: .Some(2.0), qty2: .Some(3.0) }.line(1.0, 1.0) == "2–3 cloves garlic"
 }
+test "odd servings still read naturally" {
+    assert ing("butter", "cup", 1.0).line(25.0 / 24.0, 1.0) == "1 cup butter"
+    assert ing("egg", "", 2.0).line(25.0 / 24.0, 1.0) == "2 eggs"
+    assert ing("egg", "", 1.0).line(1.5, 1.0) == "1½ eggs"
+    assert ing("lemon", "", 1.0).line(0.5, 1.0) == "½ lemon"
+}
 test "steps show live amounts" {
     let r = Recipe { ingredients: [ing("butter", "cup", 1.0)] }
     assert step_text(r, "Melt {butter*0.5}, then add {butter}.", 1.0) == "Melt ½ cup butter, then add 1 cup butter."
