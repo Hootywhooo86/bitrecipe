@@ -1,0 +1,90 @@
+name: Recipix in Blood (Windows test)
+# Separate from the real Recipix build in android.yml: never touches its releases.
+on:
+  push:
+    branches: ['ccr-*']
+    paths: ['blood/**', '.github/workflows/blood-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Blood (checked against its published fingerprint)
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\blood.zip"
+          Invoke-WebRequest "https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-windows-x86_64.zip" -OutFile $zip
+          $want = "cd2afe5aeeb4a63d72cf7800b27bb349a99b069ddbae7592852778dbf9fddbec"
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $want) { throw "Blood download doesn't match its fingerprint" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\blood"
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\blood" -Recurse -Filter blood.exe | Select-Object -First 1
+          $exe.DirectoryName | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Get Windows build tools
+        shell: pwsh
+        run: |
+          $vs = & "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          $before = $env:PATH -split ';'
+          Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          $env:PATH -split ';' | Where-Object { $_ -and $before -notcontains $_ } | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+          foreach ($v in "INCLUDE","LIB","LIBPATH","WindowsSdkDir","WindowsSDKVersion","VCToolsInstallDir") { "$v=$([Environment]::GetEnvironmentVariable($v))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8 }
+          "C:\Program Files\LLVM\bin" | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Versions
+        shell: pwsh
+        run: blood --version; clang --version; lld-link --version
+      - name: Build
+        shell: pwsh
+        working-directory: blood
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          blood build recipix.main -o out/recipix-blood.exe --target windows-x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "{0:N2} MB" -f ((Get-Item out/recipix-blood.exe).Length / 1MB)
+      - name: Tests
+        if: success() || failure()
+        shell: pwsh
+        working-directory: blood
+        run: blood test
+      - name: Screenshots
+        shell: pwsh
+        working-directory: blood
+        env: { BLOOD_UI_FORCE_WARP: '1' }
+        run: |
+          $bad = 0
+          foreach ($page in "home","recipe","cook","timer","list") {
+            $env:RECIPIX_SHOW = $page
+            $env:APPDATA = "$env:RUNNER_TEMP\$page"
+            New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+            $p = Start-Process out\recipix-blood.exe -ArgumentList "--headless-render","out\$page.png","--frames","4" -PassThru -NoNewWindow -RedirectStandardError "out\$page.txt"
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); "${page}: still running after 60s"; $bad++ } else { "${page}: exit $($p.ExitCode)" }
+            Get-Content "out\$page.txt"
+            if (-not (Test-Path "out\$page.png")) { "${page}: no picture"; $bad++ }
+          }
+          if ($bad) { exit 1 }
+      - name: Open a real window, check it stays open and close it
+        if: success() || failure()
+        shell: pwsh
+        working-directory: blood
+        env: { BLOOD_UI_FORCE_WARP: '1' }
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\live"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $p = Start-Process out\recipix-blood.exe -PassThru
+          Start-Sleep 12
+          $p.Refresh()
+          if ($p.HasExited) { "Closed by itself, code $($p.ExitCode)"; exit 1 }
+          "Window: '$($p.MainWindowTitle)'  memory: {0:N0} MB" -f ($p.WorkingSet64 / 1MB)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $b.Size)
+          $img.Save("$PWD\out\real-window.png")
+          [void]$p.CloseMainWindow()
+          if (-not $p.WaitForExit(10000)) { "Didn't close when asked"; $p.Kill(); exit 1 }
+          "Closed cleanly, code $($p.ExitCode)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: recipix-blood, path: blood/out }

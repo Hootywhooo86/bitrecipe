@@ -1,0 +1,194 @@
+/// Recipes, amounts, the shopping list and saving. No windows in here, so it's all easy to test.
+namespace recipix
+
+@derive(std.Json) pub struct Ingredient {
+    pub id: str = ""
+    pub item: str = ""
+    pub unit: str = ""
+    pub prep: str = ""
+    pub loose: str = ""
+    pub qty: Option<f64> = .None
+    pub qty2: Option<f64> = .None
+}
+@derive(std.Json) pub struct Step {
+    pub lane: str = ""
+    pub text: str = ""
+    pub timer_min: f64 = 0.0
+    pub timer_label: str = ""
+}
+@derive(std.Json) pub struct Recipe {
+    pub id: str = ""
+    pub title: str = ""
+    pub servings: f64 = 4.0
+    pub label: str = "servings"
+    pub minutes: f64 = 0.0
+    pub cooked: u64 = 0
+    pub ingredients: Vec<Ingredient> = []
+    pub steps: Vec<Step> = []
+}
+@derive(std.Json) pub struct Item {
+    pub text: str = ""
+    pub done: bool = false
+}
+/// Everything that's saved on this computer.
+@derive(std.Json) pub struct Data {
+    pub recipes: Vec<Recipe> = []
+    pub list: Vec<Item> = []
+    pub xp: u64 = 0
+}
+
+// ---------- reading Recipix recipes ----------
+// Forgiving on purpose: one odd field must never lose a recipe.
+priv fn text_of(v: std.json.Value, key: str) -> str {
+    if v.get_view(key) is .Some(x) { x.as_str() ?? "" } else { "" }
+}
+priv fn num_of(v: std.json.Value, key: str) -> Option<f64> {
+    if v.get_view(key) is .Some(x) { x.as_f64() } else { .None }
+}
+
+pub fn read_recipe(v: std.json.Value) -> Option<Recipe> {
+    let title = text_of(v, "title")
+    if title.trim().is_empty() { return .None }
+    let r = Recipe { id: text_of(v, "id"), title: move title }
+    if num_of(v, "servings") is .Some(n) { if n > 0.0 { r.servings = n } }
+    let label = text_of(v, "servingsLabel")
+    if !label.is_empty() { r.label = move label }
+    if num_of(v, "cooked") is .Some(n) { if n > 0.0 { r.cooked = n.to_u64() } }
+    if v.get_view("time") is .Some(t) { r.minutes = num_of(t, "total") ?? 0.0 }
+    if v.get_view("ingredients") is .Some(list) {
+        for i in 0..list.len() {
+            if list.at_view(i) is .Some(x) {
+                r.ingredients.push(Ingredient {
+                    id: text_of(x, "id"), item: text_of(x, "item"), unit: text_of(x, "unit")
+                    prep: text_of(x, "prep"), loose: text_of(x, "loose")
+                    qty: num_of(x, "qty"), qty2: num_of(x, "qty2")
+                })
+            }
+        }
+    }
+    if v.get_view("steps") is .Some(list) {
+        for i in 0..list.len() {
+            if list.at_view(i) is .Some(x) {
+                let s = Step { text: text_of(x, "text"), lane: lane_name(v, text_of(x, "lane")) }
+                if x.get_view("timer") is .Some(t) {
+                    s.timer_min = num_of(t, "min") ?? 0.0
+                    s.timer_label = text_of(t, "label")
+                }
+                r.steps.push(move s)
+            }
+        }
+    }
+    .Some(move r)
+}
+priv fn lane_name(recipe: std.json.Value, id: str) -> str {
+    if recipe.get_view("lanes") is .Some(lanes) {
+        for i in 0..lanes.len() {
+            if lanes.at_view(i) is .Some(l) { if text_of(l, "id") == id { return text_of(l, "name") } }
+        }
+    }
+    id.clone()
+}
+
+/// Recipes from a Recipix backup (`{ db: { recipes } }`) or a plain `{ recipes }` file.
+pub fn read_recipes(json: str) -> Vec<Recipe> fails { std.json.Bad } {
+    let root = std.json.Value.parse(json)?
+    let out: Vec<Recipe> = []
+    let from = if root.get_view("db") is .Some(db) { db.get_view("recipes") } else { root.get_view("recipes") }
+    if from is .Some(list) {
+        for i in 0..list.len() {
+            if list.at_view(i) is .Some(x) {
+                if read_recipe(x) is .Some(r) { out.push(r.clone()) }
+            }
+        }
+    }
+    move out
+}
+
+/// Adds recipes; one with the same id is replaced. Answers how many came in.
+pub fn Data.bring_in(mut d: Data, move found: Vec<Recipe>) -> u64 {
+    let n = found.len()
+    for r in move found {
+        let at: Option<u64> = .None
+        for i in 0..d.recipes.len() { if !r.id.is_empty() && d.recipes[i].id == r.id { at = .Some(i) } }
+        if at is .Some(i) { d.recipes[i] = move r } else { d.recipes.push(move r) }
+    }
+    n
+}
+
+// ---------- amounts ----------
+priv fn whole(q: f64) -> str { "${(q + 0.5).to_u64()}" }
+
+/// 1.5 is "1½". Metric amounts round the way a kitchen scale reads.
+pub fn amount(q: f64, unit: str) -> str {
+    if unit == "g" || unit == "ml" || unit == "kg" || unit == "l" {
+        if q >= 100.0 { return whole((q / 5.0 + 0.5).to_u64().to_f64() * 5.0) }
+        if q >= 10.0 { return whole(q) }
+        let halves = (q * 2.0 + 0.5).to_u64()
+        return if halves % 2 == 0 { "${halves / 2}" } else { "${halves / 2}.5" }
+    }
+    let n = q.to_u64()
+    let rest = q - n.to_f64()
+    let marks: [(f64, str); 9] = [(0.0, ""), (0.125, "⅛"), (0.25, "¼"), (0.3333, "⅓"), (0.5, "½"), (0.6667, "⅔"), (0.75, "¾"), (0.875, "⅞"), (1.0, "+")]
+    let best: u64 = 0
+    let gap = 9.0
+    for i in 0..9u64 {
+        let d = if marks[i].0 > rest { marks[i].0 - rest } else { rest - marks[i].0 }
+        if d < gap { gap = d; best = i }
+    }
+    if best == 8 { return "${n + 1}" }
+    if n == 0 { return if best == 0 { "⅛" } else { marks[best].1.clone() } }
+    "$n${marks[best].1}"
+}
+
+priv fn plural(word: str, q: f64) -> str {
+    if q <= 1.0 || word.is_empty() || word.ends_with("s") { return word.clone() }
+    if word == "leaf" { return "leaves" }
+    if word.ends_with("sh") || word.ends_with("ch") || word.ends_with("x") { "${word}es" } else { "${word}s" }
+}
+
+/// "2¼ cups flour", scaled by `factor` times `part`.
+pub fn Ingredient.line(i: Ingredient, factor: f64, part: f64) -> str {
+    if !i.loose.is_empty() { return "${i.item} (${i.loose})" }
+    let .Some(base) = i.qty else { return i.item.clone() }
+    let q = base * factor * part
+    let n = amount(q, i.unit)
+    if i.qty2 is .Some(hi) { n.push("–"); n.push(amount(hi * factor * part, i.unit)) }
+    if i.unit.is_empty() {
+        let words = i.item.split(" ").len()
+        let many = if words > 3 || i.item.contains(" and ") || i.item.contains(" or ") || i.item.contains(" plus ") { i.item.clone() } else { plural(i.item, q) }
+        return "$n $many"
+    }
+    let short = i.unit == "g" || i.unit == "kg" || i.unit == "ml" || i.unit == "l" || i.unit == "tsp" || i.unit == "tbsp" || i.unit == "oz" || i.unit == "lb" || i.unit == "fl oz"
+    let unit = if short { i.unit.clone() } else { plural(i.unit, q) }
+    "$n $unit ${i.item}"
+}
+
+/// A step's words with the live amounts filled in: "{butter*0.5}" becomes "½ cup butter".
+pub fn step_text(r: Recipe, text: str, factor: f64) -> str {
+    let out = ""
+    let rest = text.clone()
+    loop {
+        let open = rest.find("{") catch { NotFound {} => { out.push(rest); break } }
+        let close = rest.find_from("}", open) catch { NotFound {} => { out.push(rest); break } }
+        out.push(rest[0..open])
+        let inside = rest[open + 1..close].clone()
+        let bits = inside.split("*")
+        let part = if bits.len() > 1 { std.num.parse_f64(bits[1]) ?? 1.0 } else { 1.0 }
+        for i in r.ingredients { if i.id == bits[0] { out.push(i.line(factor, part)) } }
+        rest = rest[close + 1..rest.len()].clone()
+    }
+    move out
+}
+
+pub fn minutes(min: f64) -> str {
+    let m = (min + 0.5).to_u64()
+    if min < 1.0 { return "${(min * 60.0 + 0.5).to_u64()}s" }
+    if m < 60 { return "${m}m" }
+    if m % 60 == 0 { "${m / 60}h" } else { "${m / 60}h ${m % 60}m" }
+}
+/// Seconds as 4:05, or 1:02:09 past an hour.
+pub fn clock(sec: u64) -> str {
+    let two = two_digits(sec % 60)
+    if sec < 3600 { "${sec / 60}:$two" } else { "${sec / 3600}:${two_digits(sec / 60 % 60)}:$two" }
+}
+priv fn two_digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }

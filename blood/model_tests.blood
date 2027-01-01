@@ -1,0 +1,53 @@
+namespace recipix
+
+priv fn ing(item: str, unit: str, qty: f64) -> Ingredient { Ingredient { id: item.clone(), item: item.clone(), unit: unit.clone(), qty: .Some(qty) } }
+
+test "amounts read like a kitchen" {
+    assert amount(1.5, "cup") == "1½"
+    assert amount(0.25, "tsp") == "¼"
+    assert amount(2.0, "") == "2"
+    assert amount(0.9999, "cup") == "1"
+    assert amount(0.01, "tsp") == "⅛"
+    assert amount(227.0, "g") == "225"
+    assert amount(12.4, "g") == "12"
+    assert amount(2.5, "g") == "2.5"
+}
+test "scaling changes the amount and the word" {
+    assert ing("flour", "cup", 1.0).line(1.0, 1.0) == "1 cup flour"
+    assert ing("flour", "cup", 1.0).line(2.0, 1.0) == "2 cups flour"
+    assert ing("egg", "", 1.0).line(3.0, 1.0) == "3 eggs"
+    assert ing("salt", "tsp", 1.0).line(4.0, 1.0) == "4 tsp salt"
+    assert Ingredient { item: "salt", loose: "to taste" }.line(2.0, 1.0) == "salt (to taste)"
+    assert Ingredient { item: "basil" }.line(2.0, 1.0) == "basil"
+    assert Ingredient { item: "garlic", unit: "clove", qty: .Some(2.0), qty2: .Some(3.0) }.line(1.0, 1.0) == "2–3 cloves garlic"
+}
+test "steps show live amounts" {
+    let r = Recipe { ingredients: [ing("butter", "cup", 1.0)] }
+    assert step_text(r, "Melt {butter*0.5}, then add {butter}.", 1.0) == "Melt ½ cup butter, then add 1 cup butter."
+    assert step_text(r, "No amounts { here", 1.0) == "No amounts { here"
+    assert step_text(r, "Gone {nope}.", 1.0) == "Gone ."
+}
+test "the packed recipes all load" {
+    let found = read_recipes(recipix.assets.SAMPLES)?
+    assert found.len() == 3
+    assert found[0].title == "Chewy Chocolate Chip Cookies"
+    assert found[0].steps.len() == 8 && found[0].steps[0].lane == "Dry bowl"
+    assert found[0].steps[4].timer_min == 30.0
+    for r in found { for s in r.steps { assert !step_text(r, s.text, 2.0).contains("{") } }
+}
+test "a backup survives odd recipes and importing twice adds nothing" {
+    let json = "{\"app\":\"bitrecipe\",\"db\":{\"recipes\":[{\"id\":\"a\",\"title\":\"Soup\",\"servings\":null,\"photo\":\"x\",\"ingredients\":[{\"item\":\"water\",\"qty\":null},{\"item\":\"peas\",\"qty\":1,\"unit\":\"cup\"}],\"steps\":[{\"text\":\"Boil\"}]},{\"nope\":1},7]}}"
+    let d = Data {}
+    assert d.bring_in(read_recipes(json)?) == 1
+    assert d.bring_in(read_recipes(json)?) == 1
+    assert d.recipes.len() == 1 && d.recipes[0].servings == 4.0 && d.recipes[0].ingredients.len() == 2
+}
+test "saving and opening gives the same recipes back" {
+    let d = Data { xp: 50, recipes: read_recipes(recipix.assets.SAMPLES)?, list: [Item { text: "2 eggs", done: true }] }
+    let back = std.json.decode<Data>(std.json.encode(d))?
+    assert back.xp == 50 && back.list[0].done && back.recipes.len() == 3
+    assert back.recipes[1].ingredients[0].line(1.0, 1.0) == d.recipes[1].ingredients[0].line(1.0, 1.0)
+}
+test "clocks" {
+    assert clock(245) == "4:05" && clock(3729) == "1:02:09" && minutes(90.0) == "1h 30m" && minutes(0.5) == "30s"
+}

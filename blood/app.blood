@@ -1,0 +1,321 @@
+/// The screens. `draw` shows the state, `on` changes it. Nothing here touches files or the clock.
+namespace recipix
+
+@derive(Copy, Eq) pub enum Page { Home, Recipe, Cook, Finished, List }
+
+@derive(Eq) pub enum Msg {
+    Go(Page)
+    Open(u64)
+    Search(str)
+    Import
+    More
+    Fewer
+    Have(u64)
+    ToList
+    Cook
+    Next
+    Back
+    StartTimer
+    StopTimer(u64)
+    Tick
+    Done(u64)
+    ClearDone
+    HideNote
+}
+pub struct Timer {
+    pub label: str
+    pub end: u64
+    pub rang: bool = false
+}
+pub struct State {
+    pub data: Data = Data {}
+    pub page: Page = .Home
+    pub open: u64 = 0
+    pub servings: f64 = 4.0
+    pub have: Vec<bool> = []
+    pub step: u64 = 0
+    pub search: str = ""
+    pub timers: Vec<Timer> = []
+    pub ticking: bool = false
+    pub now: u64 = 0
+    pub note: str = ""
+    pub dirty: bool = false
+}
+
+pub const PIXEL: u8 = 16
+const SEC: u64 = 1_000_000_000
+
+pub fn State.factor(s: State) -> f64 { s.servings / s.data.recipes[s.open].servings }
+pub fn State.left(s: State, i: u64) -> u64 { if s.timers[i].end > s.now { (s.timers[i].end - s.now + SEC - 1) / SEC } else { 0 } }
+
+/// `now` is in nanoseconds. Importing and saving happen in main.blood.
+pub fn on(mut s: State, move msg: Msg, now: u64, mut cmds: ui.Cmds<Msg>) {
+    s.now = now
+    match move msg {
+        .Go(p) => s.page = p
+        .Open(i) => {
+            if i >= s.data.recipes.len() { return }
+            s.open = i
+            s.servings = s.data.recipes[i].servings
+            s.have = Vec.filled(s.data.recipes[i].ingredients.len(), false)
+            s.page = .Recipe
+        }
+        .Search(t) => s.search = move t
+        .Import => {}
+        .More => { if s.servings < 100.0 { s.servings = s.servings + 1.0 } }
+        .Fewer => { if s.servings > 1.0 { s.servings = s.servings - 1.0 } }
+        .Have(i) => s.have[i] = !s.have[i]
+        .ToList => {
+            let n: u64 = 0
+            let f = s.factor()
+            for i in 0..s.have.len() {
+                if s.have[i] { continue }
+                let line = s.data.recipes[s.open].ingredients[i].line(f, 1.0)
+                let there = false
+                for x in s.data.list { if x.text == line && !x.done { there = true } }
+                if !there { s.data.list.push(Item { text: move line }); n += 1 }
+            }
+            s.note = if n == 0 { "Already on your list" } else if n == 1 { "1 thing added to your list" } else { "$n things added to your list" }
+            s.dirty = true
+        }
+        .Cook => { if s.data.recipes[s.open].steps.len() > 0 { s.step = 0; s.page = .Cook } }
+        .Back => { if s.step > 0 { s.step -= 1 } else { s.page = .Recipe } }
+        .Next => {
+            if s.step + 1 < s.data.recipes[s.open].steps.len() { s.step += 1 } else {
+                s.data.recipes[s.open].cooked += 1
+                s.data.xp += 50
+                s.dirty = true
+                s.page = .Finished
+            }
+        }
+        .StartTimer => {
+            let st = s.data.recipes[s.open].steps[s.step].clone()
+            let label = if st.timer_label.is_empty() { "Timer" } else { st.timer_label.clone() }
+            for t in s.timers { if t.label == label && !t.rang { s.note = "$label is already running"; return } }
+            s.timers.push(Timer { label: move label, end: now + (st.timer_min * 60.0).to_u64() * SEC })
+            if !s.ticking { s.ticking = true; cmds.after(std.time.millis(250), .Tick) }
+        }
+        .StopTimer(i) => { if i < s.timers.len() { let _ = try s.timers.remove(i) } }
+        .Tick => {
+            let busy = false
+            for i in 0..s.timers.len() { if s.timers[i].end <= now { s.timers[i].rang = true } else { busy = true } }
+            s.ticking = busy
+            if busy { cmds.after(std.time.millis(250), .Tick) }
+        }
+        .Done(i) => { if i < s.data.list.len() { s.data.list[i].done = !s.data.list[i].done; s.dirty = true } }
+        .ClearDone => {
+            let keep: Vec<Item> = []
+            for x in s.data.list { if !x.done { keep.push(x.clone()) } }
+            s.data.list = move keep
+            s.dirty = true
+        }
+        .HideNote => s.note = ""
+    }
+}
+
+// ---------- looks: the same colours as Recipix ----------
+priv fn rgb(c: u32) -> Option<ui.Color> { .Some(ui.Color.from_rgb(c, 1.0)) }
+const BG: u32 = 0x0b0b16
+const PANEL: u32 = 0x141428
+const EDGE: u32 = 0x2a2a4a
+const INK: u32 = 0xf4f1ff
+const MUTED: u32 = 0x9a97b8
+const RED: u32 = 0xff5d5d
+const GOLD: u32 = 0xfacc15
+const GREEN: u32 = 0x22c55e
+
+priv fn words(size: f32, color: u32) -> ui.Style { ui.Style { font: ui.Font.sized(size, ui.FACE_REGULAR), color: rgb(color) } }
+priv fn pixel(size: f32, color: u32) -> ui.Style { ui.Style { font: ui.Font.sized(size, PIXEL), color: rgb(color) } }
+priv fn panel(border: u32) -> ui.Style { ui.Style { bg: rgb(PANEL), border: rgb(border), border_w: 2.0, pad: ui.Insets.all(14.0) } }
+
+priv fn btn(mut v: ui.View<Msg>, key: str, label: str, color: u32, ink: u32, wide: bool, move msg: Msg) {
+    let base = ui.Color.from_rgb(color, 1.0)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(20.0, PIXEL, .Center), color: rgb(ink), bg: .Some(base)
+        hover_bg: .Some(ui.Color.over_srgb(base, ui.Color.from_rgb(0xffffff, 1.0), 0.12))
+        pressed_bg: .Some(ui.Color.over_srgb(base, ui.Color.from_rgb(0, 1.0), 0.2))
+        border: rgb(EDGE), border_w: 2.0, pad: ui.Insets.xy(16.0, 11.0)
+    })
+    v.button_box(key, label, if wide { .Fill } else { .Hug }, .Hug, st, move msg)
+}
+priv fn heading(mut v: ui.View<Msg>, key: str, text: str) {
+    let st = v.style(pixel(20.0, RED))
+    v.text(key, text, st)
+}
+priv fn para(mut v: ui.View<Msg>, key: str, text: str, size: f32, color: u32) {
+    let st = v.style(words(size, color))
+    v.text_box(key, text, .Fill, .Hug, st)
+}
+/// A row with a tick box, like the ingredient and shopping lists in Recipix.
+priv fn tick(mut v: ui.View<Msg>, i: u64, text: str, on: bool, move msg: Msg) {
+    let row = v.style(ui.Style { pad: ui.Insets.xy(6.0, 9.0), hover_bg: rgb(0x1d1d38), bg: rgb(PANEL) })
+    v.row_ix(i, ui.Box { gap: 12.0, align: .Center, style: row }) { mut v =>
+        v.on_click(move msg)
+        let mark = v.style(ui.Style { font: ui.Font.aligned(15.0, ui.FACE_BOLD, .Center), color: rgb(BG), bg: rgb(if on { GREEN } else { BG }), border: rgb(if on { GREEN } else { MUTED }), border_w: 2.0 })
+        v.text_box("box", if on { "✓" } else { " " }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, mark)
+        para(mut v, "what", text, 16.0, if on { MUTED } else { INK })
+    }
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let root = v.style(ui.Style { bg: rgb(BG) })
+    v.col("root", ui.Box { h: .Fill, style: root }) { mut v =>
+        top(s, mut v)
+        let pad = v.style(ui.Style { pad: ui.Insets.all(16.0) })
+        // a key per page, so each one starts at the top
+        let key = match s.page { .Home => "home", .Recipe => "recipe${s.open}", .Cook => "cook${s.step}", .Finished => "finished", .List => "list" }
+        v.scroll(key, ui.Box { h: .Fill, gap: 14.0, style: pad }) { mut v =>
+            match s.page {
+                .Home => home(s, mut v)
+                .Recipe => recipe(s, mut v)
+                .Cook => cook(s, mut v)
+                .Finished => finished(s, mut v)
+                .List => list(s, mut v)
+            }
+        }
+        bottom(s, mut v)
+    }
+}
+
+priv fn top(s: State, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style { bg: rgb(PANEL), border: rgb(EDGE), border_w: 2.0, pad: ui.Insets.xy(14.0, 10.0) })
+    v.row("top", ui.Box { gap: 8.0, align: .Center, style: bar }) { mut v =>
+        let name = v.style(pixel(30.0, GOLD))
+        v.text("name", "RECIPIX", name)
+        let tag = v.style(pixel(15.0, RED))
+        v.text("tag", "BLOOD TEST", tag)
+        v.space()
+        let todo: u64 = 0
+        for x in s.data.list { if !x.done { todo += 1 } }
+        btn(mut v, "recipes", "RECIPES", if s.page is .List { PANEL } else { RED }, INK, false, .Go(.Home))
+        btn(mut v, "list", if todo > 0 { "LIST $todo" } else { "LIST" }, if s.page is .List { RED } else { PANEL }, INK, false, .Go(.List))
+    }
+}
+
+priv fn bottom(s: State, mut v: ui.View<Msg>) {
+    if s.timers.len() == 0 && s.note.is_empty() { return }
+    let pad = v.style(ui.Style { bg: rgb(PANEL), border: rgb(EDGE), border_w: 2.0, pad: ui.Insets.all(10.0) })
+    v.col("bottom", ui.Box { gap: 8.0, style: pad }) { mut v =>
+        for i in 0..s.timers.len() {
+            let rang = s.timers[i].rang
+            let st = v.style(ui.Style { bg: rgb(if rang { GOLD } else { BG }), pad: ui.Insets.xy(12.0, 8.0) })
+            v.row_ix(i, ui.Box { gap: 10.0, align: .Center, style: st }) { mut v =>
+                let face = v.style(pixel(24.0, if rang { BG } else { GOLD }))
+                v.text("clock", if rang { "TIME IS UP" } else { clock(s.left(i)) }, face)
+                para(mut v, "label", s.timers[i].label, 16.0, if rang { BG } else { INK })
+                btn(mut v, "stop", if rang { "OK" } else { "STOP" }, PANEL, INK, false, .StopTimer(i))
+            }
+        }
+        if !s.note.is_empty() {
+            v.row("note", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+                para(mut v, "text", s.note, 15.0, INK)
+                btn(mut v, "ok", "OK", PANEL, INK, false, .HideNote)
+            }
+        }
+    }
+}
+
+priv fn home(s: State, mut v: ui.View<Msg>) {
+    let box = v.style(ui.Style { bg: rgb(PANEL), border: rgb(EDGE), border_w: 2.0, pad: ui.Insets.xy(12.0, 8.0), font: ui.Font.sized(16.0, ui.FACE_REGULAR), color: rgb(INK) })
+    v.field("search", "Search your recipes", s.search, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: box }, { move t => Msg.Search(move t) })
+    let want = std.text.ascii_lower_str(s.search.trim())
+    let shown: u64 = 0
+    for i in 0..s.data.recipes.len() {
+        let hit = want.is_empty() || std.text.ascii_lower_str(s.data.recipes[i].title).contains(want)
+        if !hit { for x in s.data.recipes[i].ingredients { if std.text.ascii_lower_str(x.item).contains(want) { hit = true } } }
+        if !hit { continue }
+        shown += 1
+        let card = v.style(panel(EDGE).with_hover_bg(ui.Color.from_rgb(0x1d1d38, 1.0)))
+        v.col_ix(i, ui.Box { gap: 6.0, style: card }) { mut v =>
+            v.on_click(.Open(i))
+            let t = v.style(pixel(24.0, INK))
+            v.text_box("title", s.data.recipes[i].title, .Fill, .Hug, t)
+            para(mut v, "about", about(s.data.recipes[i]), 14.0, MUTED)
+        }
+    }
+    if shown == 0 { para(mut v, "none", "No recipes match that.", 16.0, MUTED) }
+    btn(mut v, "import", "BRING IN MY RECIPES", GOLD, BG, true, .Import)
+    para(mut v, "how", "In Recipix, open Settings and tap Save backup, then pick that file here. ${s.data.recipes.len()} recipes, ${s.data.xp} XP.", 13.0, MUTED)
+}
+priv fn about(r: Recipe) -> str {
+    let out = "Serves ${amount(r.servings, "")}"
+    if r.minutes > 0.0 { out.push("  ·  "); out.push(minutes(r.minutes)) }
+    if r.cooked > 0 { out.push("  ·  cooked ${r.cooked}x") }
+    move out
+}
+
+priv fn recipe(s: State, mut v: ui.View<Msg>) {
+    let r = s.data.recipes[s.open].clone()
+    let f = s.factor()
+    let t = v.style(pixel(32.0, INK))
+    v.text_box("title", r.title, .Fill, .Hug, t)
+    para(mut v, "about", about(r), 14.0, MUTED)
+    v.row("serves", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+        btn(mut v, "less", "-", PANEL, INK, false, .Fewer)
+        let n = v.style(pixel(24.0, GOLD))
+        v.text("n", "${amount(s.servings, "")} ${r.label}", n)
+        btn(mut v, "more", "+", PANEL, INK, false, .More)
+    }
+    btn(mut v, "cook", "COOK MODE", GREEN, BG, true, .Cook)
+    let st = v.style(panel(EDGE))
+    v.col("ings", ui.Box { gap: 2.0, style: st }) { mut v =>
+        heading(mut v, "h", "INGREDIENTS")
+        for i in 0..r.ingredients.len() {
+            let line = r.ingredients[i].line(f, 1.0)
+            if !r.ingredients[i].prep.is_empty() { line.push(", "); line.push(r.ingredients[i].prep) }
+            tick(mut v, i, line, s.have[i], .Have(i))
+        }
+        btn(mut v, "tolist", "ADD WHAT'S MISSING TO MY LIST", RED, INK, true, .ToList)
+    }
+    v.col("steps", ui.Box { gap: 12.0, style: st }) { mut v =>
+        heading(mut v, "h", "METHOD")
+        for i in 0..r.steps.len() {
+            v.row_ix(i, ui.Box { gap: 12.0 }) { mut v =>
+                let n = v.style(pixel(22.0, GOLD))
+                v.text_box("n", "${i + 1}", .Fixed { pt: 26.0 }, .Hug, n)
+                para(mut v, "text", step_text(r, r.steps[i].text, f), 16.0, INK)
+            }
+        }
+    }
+}
+
+priv fn cook(s: State, mut v: ui.View<Msg>) {
+    let r = s.data.recipes[s.open].clone()
+    let st = r.steps[s.step].clone()
+    let many = r.steps.len()
+    ui.kit.progress_bar(mut v, "bar", (s.step + 1).to_f32() / many.to_f32(), 0.0, .Dark)
+    let small = v.style(pixel(20.0, RED))
+    v.text("where", if st.lane.is_empty() { "STEP ${s.step + 1} OF $many" } else { "STEP ${s.step + 1} OF $many  ·  ${st.lane}" }, small)
+    let card = v.style(panel(GOLD))
+    v.col("card", ui.Box { gap: 16.0, style: card }) { mut v =>
+        para(mut v, "text", step_text(r, st.text, s.factor()), 26.0, INK)
+        if st.timer_min > 0.0 { btn(mut v, "timer", "START TIMER  ${minutes(st.timer_min)}", GOLD, BG, true, .StartTimer) }
+    }
+    v.row("nav", ui.Box { gap: 10.0 }) { mut v =>
+        btn(mut v, "back", "BACK", PANEL, INK, true, .Back)
+        btn(mut v, "next", if s.step + 1 == many { "FINISH" } else { "DONE, NEXT" }, GREEN, BG, true, .Next)
+    }
+}
+
+priv fn finished(s: State, mut v: ui.View<Msg>) {
+    let big = v.style(pixel(48.0, GOLD))
+    v.text("big", "QUEST COMPLETE", big)
+    let xp = v.style(pixel(32.0, GREEN))
+    v.text("xp", "+50 XP", xp)
+    para(mut v, "what", "${s.data.recipes[s.open].title}, cooked ${s.data.recipes[s.open].cooked}x. You have ${s.data.xp} XP.", 16.0, INK)
+    btn(mut v, "home", "BACK TO MY RECIPES", RED, INK, true, .Go(.Home))
+}
+
+priv fn list(s: State, mut v: ui.View<Msg>) {
+    heading(mut v, "h", "SHOPPING LIST")
+    if s.data.list.len() == 0 { para(mut v, "none", "Nothing here yet. Open a recipe and add what's missing.", 16.0, MUTED); return }
+    let st = v.style(panel(EDGE))
+    let any = false
+    v.col("items", ui.Box { gap: 2.0, style: st }) { mut v =>
+        for i in 0..s.data.list.len() {
+            if s.data.list[i].done { any = true }
+            tick(mut v, i, s.data.list[i].text, s.data.list[i].done, .Done(i))
+        }
+    }
+    if any { btn(mut v, "clear", "CLEAR WHAT'S TICKED", PANEL, INK, true, .ClearDone) }
+}

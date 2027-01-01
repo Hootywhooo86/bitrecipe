@@ -1,0 +1,90 @@
+/// Uses the app the way a person would, without opening a window.
+namespace recipix
+
+priv fn act(mut s: State, move m: Msg, now: u64 = 0) {
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, move m, now, mut cmds)
+}
+priv fn start() -> State fails { std.json.Bad } { State { data: Data { recipes: read_recipes(recipix.assets.SAMPLES)? } } }
+
+test "cooking a whole recipe gives XP" {
+    let s = start()?
+    act(mut s, .Open(0))
+    act(mut s, .More)
+    assert s.servings == s.data.recipes[0].servings + 1.0
+    act(mut s, .Cook)
+    for _ in 0..s.data.recipes[0].steps.len() { assert s.page is .Cook; act(mut s, .Next) }
+    assert s.page is .Finished && s.data.xp == 50 && s.data.recipes[0].cooked == 1 && s.dirty
+}
+test "back from the first step returns to the recipe" {
+    let s = start()?
+    act(mut s, .Open(1)); act(mut s, .Cook); act(mut s, .Back)
+    assert s.page is .Recipe
+}
+test "what you have stays off the list, and adding twice doesn't double it" {
+    let s = start()?
+    act(mut s, .Open(0))
+    let all = s.data.recipes[0].ingredients.len()
+    act(mut s, .Have(0))
+    act(mut s, .ToList)
+    act(mut s, .ToList)
+    assert s.data.list.len() == all - 1 && s.note == "Already on your list"
+    act(mut s, .Done(0)); act(mut s, .ClearDone)
+    assert s.data.list.len() == all - 2
+}
+test "timers count down, ring, and one tap can't start two" {
+    let s = start()?
+    act(mut s, .Open(0)); act(mut s, .Cook)
+    for _ in 0..4u64 { act(mut s, .Next) }
+    act(mut s, .StartTimer, 10 * SEC); act(mut s, .StartTimer, 10 * SEC)
+    assert s.timers.len() == 1 && s.left(0) == 1800
+    act(mut s, .Tick, 70 * SEC)
+    assert s.left(0) == 1740 && !s.timers[0].rang && s.ticking
+    act(mut s, .Tick, 1810 * SEC)
+    assert s.timers[0].rang && s.left(0) == 0 && !s.ticking
+    act(mut s, .StopTimer(0)); act(mut s, .StopTimer(0))
+    assert s.timers.len() == 0
+}
+test "clicking a recipe card on screen opens it" {
+    let s = start()?
+    let shell = ui.Window.headless(.Dark)
+    let scene = ui.Scene.open<Msg>(512, 520.0, 820.0)
+    scene.prefer(.Instant)
+    let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let card = ui.key("root").child("home").index(1)
+    assert scene.rect_of(card) is .Some(_)
+    scene.input_with(mut s, .Activate { id: card }, draw, { mut s, move m, move c => on(mut s, move m, 0, mut c); c })
+    assert s.page is .Recipe && s.open == 1
+}
+test "every screen draws and nothing is wider than the window" {
+    let s = start()?
+    let pages: [Page; 5] = [.Home, .Recipe, .Cook, .Finished, .List]
+    act(mut s, .Open(0)); act(mut s, .ToList)
+    for p in pages {
+        s.page = p
+        let shell = ui.Window.headless(.Dark)
+        let scene = ui.Scene.open<Msg>(512, 420.0, 700.0)
+        scene.prefer(.Instant)
+        let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+        assert scene.rect_of(ui.key("root").child("top").child("list")) is .Some(r) && r.x + r.w <= 420.0
+    }
+}
+test "recipes are still there after closing, and a broken file is kept" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("recipix")?
+        defer std.test.TempDir.close_quiet(move t)
+        let dir = t.path().clone()
+        let d = load(dir)
+        assert d.recipes.len() == 3
+        d.xp = 100
+        assert save(dir, d) && load(dir).xp == 100
+        std.sys.write_text(std.path.join(dir, "data.json"), "{ not json")?
+        assert load(dir).recipes.len() == 3
+        assert std.sys.Fs.exists(std.path.join(dir, "data-could-not-open.json"))?
+        let s = State { data: load(dir) }
+        import_file(mut s, std.path.join(dir, "data-could-not-open.json"))
+        assert s.data.recipes.len() == 3 && s.note == "No recipes in that file. Pick a Recipix backup."
+        import_file(mut s, std.path.join(dir, "missing.json"))
+        assert s.note == "Couldn't read that file"
+    }
+}

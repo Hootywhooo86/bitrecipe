@@ -1,0 +1,98 @@
+/// The Windows program: opens the window, keeps recipes on disk, and brings in backups.
+namespace recipix
+
+/// Its own folder, so this test can never touch the real Recipix's data.
+priv fn folder() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("APPDATA") is .Some(d) { return std.path.join(d, "RecipixBlood") }
+    std.path.join(std.sys.Env.var("HOME") ?? ".", ".recipix-blood")
+}
+
+/// Opens saved recipes. First run gets the samples; a file that won't open is kept aside, never overwritten.
+pub fn load(dir: str) -> Data needs { std.sys.Fs } {
+    let path = std.path.join(dir, "data.json")
+    let text = (try std.sys.Fs.read_text(path)).ok()
+    if text is .Some(t) {
+        let found = (try std.json.decode<Data>(t)).ok()
+        if found is .Some(d) { return d.clone() }
+    }
+    if (try std.sys.Fs.exists(path)) is .Ok(true) { let _ = try std.sys.Fs.rename(path, std.path.join(dir, "data-could-not-open.json")) }
+    let d = Data {}
+    let samples = try { read_recipes(recipix.assets.SAMPLES)? } catch { std.json.Bad { .. } => Vec<Recipe>.new() }
+    let _ = d.bring_in(move samples)
+    move d
+}
+/// Writes a new file first and swaps it in, so a crash can't leave half a file.
+pub fn save(dir: str, d: Data) -> bool needs { std.sys.Fs } {
+    let fresh = std.path.join(dir, "data.new.json")
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text(fresh, std.json.encode(d))?
+        std.sys.Fs.rename(fresh, std.path.join(dir, "data.json"))?
+        true
+    } catch { _ => false }
+}
+/// Reads a Recipix backup into `s` and leaves a note saying what happened.
+pub fn import_file(mut s: State, path: str) needs { std.sys.Fs } {
+    let text = (try std.sys.Fs.read_text(path)).ok()
+    let .Some(t) = text else { s.note = "Couldn't read that file"; return }
+    let found = try { read_recipes(t)? } catch { std.json.Bad { .. } => Vec<Recipe>.new() }
+    if found.len() == 0 { s.note = "No recipes in that file. Pick a Recipix backup."; return }
+    let n = s.data.bring_in(move found)
+    s.search = ""
+    s.dirty = true
+    s.note = "Brought in $n recipes"
+}
+
+priv fn font_file(dir: str) -> str needs { std.sys.Fs } {
+    let path = std.path.join(dir, "jersey10.ttf")
+    if !((try std.sys.Fs.exists(path)) is .Ok(true)) {
+        try {
+            std.sys.Fs.make_dir_all(dir)?
+            std.sys.Fs.write(path, std.enc.base64_decode_vec(std.bytes.of_str(recipix.assets.FONT), .Standard)?)?
+        } catch { _ => () }
+    }
+    move path
+}
+
+fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    provide { ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live } { window() }
+}
+
+priv fn window() -> u8 needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let dir = folder()
+    let s = State { data: load(dir) }
+    // Used by the automatic screenshots: RECIPIX_SHOW=recipe, cook, timer, done or list.
+    let show = std.sys.Env.var("RECIPIX_SHOW") ?? ""
+    let first: Vec<Msg> = match show {
+        "recipe" => [.Open(0), .More]
+        "cook" => [.Open(0), .Cook, .Next]
+        "timer" => [.Open(0), .Cook, .Next, .Next, .Next, .Next, .StartTimer]
+        "list" => [.Open(0), .ToList, .Go(.List), .Done(1)]
+        _ => []
+    }
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    r.font(PIXEL, font_file(dir))
+    if first.len() > 0 {
+        let unused = ui.Cmds.new<Msg>()
+        for m in first { on(mut s, m.clone(), std.sys.Clock.now(), mut unused) }
+    }
+    let opened = false
+    while r.next(mut s,
+        { _, mut sh => sh.window(ui.app.MAIN, "Recipix (Blood test)", 520.0, 820.0) },
+        { _, s, mut v => draw(s, mut v) },
+        { mut s, move m, mut cmds =>
+            if m is .Import {
+                let picked = try { ui.desktop.open_files(ui.desktop.OpenFileOptions { title: .Some("Pick your Recipix backup"), allowed_extensions: ["json"] })? } catch { _ => Option<Vec<str>>.None }
+                if picked is .Some(paths) { if paths.len() > 0 { import_file(mut s, paths[0]) } }
+            } else { on(mut s, move m, std.sys.Clock.now(), mut cmds) }
+            if s.dirty {
+                s.dirty = false
+                if !save(dir, s.data) { s.note = "Couldn't save. Check there's space on this computer." }
+            }
+        },
+    ) {
+        if !opened { if !r.is_open(ui.app.MAIN) { return 2 }; opened = true }
+    }
+    0
+}
