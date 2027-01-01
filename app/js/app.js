@@ -1,4 +1,5 @@
 // Recipix app shell: library -> import -> review -> recipe -> cook mode.
+import { initPlates, platesView, platePanels, plateClick, plateChange, plateNow, plateNowHtml, plateDoneHtml, platesForNew } from './plates.js';
 import { tasteOf, tasteFor, secondLook } from './chef.js';
 import { SAMPLES } from './samples.js';
 import { importAnything, parseIngredientLine, linkSteps, tokensToMarkers, markersToTokens, guessEquipment, timerFrom } from './parse.js';
@@ -542,6 +543,7 @@ function recipeView(r) {
       <button class="btn alt block" id="toList" style="margin-top:12px">🛒 ${db.grocery.entries.some((e) => e.rid === r.id) ? 'UPDATE LIST' : 'ADD MISSING TO LIST'}${have.size ? ` · ${r.ingredients.filter((i) => !have.has(i.id)).length} ITEMS` : ''}</button>
     </div>
 
+    ${platePanels(r)}
     ${r.notes?.length || !shared ? `<div class="panel">
       <div class="h">📝 YOUR NOTES</div>
       ${(r.notes || []).map((n, k) => `<div class="note"><span class="small muted">${new Date(n.at).toLocaleDateString()}</span><p>${esc(n.text)}</p>${shared ? '' : `<button class="x" data-delnote="${k}" aria-label="Delete note">✕</button>`}</div>`).join('')}
@@ -552,6 +554,7 @@ function recipeView(r) {
       <div class="h">🍲 COOK IT ANOTHER WAY</div>
       <p class="small muted" style="margin-bottom:10px">The AI chef rewrites it for a different appliance as a new version. Your original stays as it is.</p>
       <div class="chips">${METHODS.filter(([k]) => k && k !== methodOf(r)).map(([k, l]) => `<button class="tchip" data-convert="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+      ${db.plates?.length ? '' : '<p class="small" style="margin-top:12px">Someone needs their food a certain way? <button class="pill" data-go="#/plates">🍽 set up their plate</button></p>'}
     </div>
     ${r.tips?.length ? `<div class="panel"><div class="h">✨ CHEF’S TIPS</div><ul class="tips">${r.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
 
@@ -821,6 +824,7 @@ function aiView() {
       : `<button class="btn ai block" id="aiIdeasGo">✨ SHOW ME IDEAS</button>
         <button class="pill" id="aiGo" style="display:block;margin:10px auto 0">or skip the ideas and make it straight away</button>`}
     <div id="aiMsg">${session.aiError ? `<div class="flag bad" style="margin-top:12px">${esc(session.aiError)}</div>` : ''}</div>
+    ${db.plates?.length ? `<p class="small" style="margin:0 0 12px">🍽 ${db.plates.some((p) => p.inNew !== false) ? 'New recipes will work with your plates.' : 'Plates are left out of new recipes.'} <button class="pill" data-go="#/plates">change</button></p>` : ''}
     ${tastePanel(a)}
     <details class="panel engpanel" ${session.aiCheck || session.aiChecking ? 'open' : ''}>
       <summary class="h">⚙ AI ENGINE · <span class="muted">${esc({ gemini: 'GEMINI', openrouter: 'OPENROUTER', grok: 'GROK', groq: 'GROQ', cerebras: 'CEREBRAS', claude: 'CLAUDE' }[a.engine] || '')}</span></summary>
@@ -913,7 +917,7 @@ async function aiIdeas(more = false) {
   try {
     const res = await callFunction('bitrecipe-ai', {
       task: 'ideas', prompt, servings: a.servings, time: a.time, diet: a.diet,
-      equipment: METHODS.find(([k]) => k && k === a.method)?.[2], have: a.useFridge ? db.fridge?.have || [] : [], avoid: session.aiSeen, taste: tasteFor(db),
+      equipment: METHODS.find(([k]) => k && k === a.method)?.[2], have: a.useFridge ? db.fridge?.have || [] : [], avoid: session.aiSeen, taste: tasteFor(db), plate: platesForNew(db),
     }, { timeoutMs: 60000 });
     if (res.recipe && !res.ideas) {
       // the 128bit server hasn't got the ideas step yet: it made the recipe straight away
@@ -954,7 +958,7 @@ async function runAI(extra = {}) {
       prompt, engine: a.engine, model: a.models?.[a.engine] || undefined, models: a.models || {}, servings: extra.base ? undefined : a.servings, time: extra.base ? undefined : a.time,
       diet: a.diet, units: db.prefs.system === 'orig' ? null : db.prefs.system,
       equipment: extra.base ? undefined : METHODS.find(([k]) => k && k === a.method)?.[2],
-      have: a.useFridge && !extra.base ? db.fridge?.have || [] : [], base: extra.base, taste: extra.base ? undefined : tasteFor(db),
+      have: a.useFridge && !extra.base ? db.fridge?.have || [] : [], base: extra.base, taste: extra.base ? undefined : tasteFor(db), plate: extra.base ? undefined : platesForNew(db),
     });
     let look = null;
     if (!extra.base && a.second !== false && res.recipe) {
@@ -1309,7 +1313,7 @@ function renderCook() {
   if (c.finished) {
     el.innerHTML = `<div class="stage win">${logoSvg({ size: 80 })}<div class="xp">QUEST<br>COMPLETE<br>+<span id="xpn">0</span> XP</div><p class="muted">${esc(r.title)} · cooked ${r.cooked}×${c.streak ? ` · 🔥 ${c.streak}-day streak` : ''}</p>
         ${r._shared ? '' : `<div class="rate"><span class="small muted">How was it?</span>${starsHtml(r.rating, 'rate')}</div>
-        <textarea class="field" id="cookNote" placeholder="Note for next time (e.g. less salt, 5 more minutes in the oven)">${esc(c.note || '')}</textarea>`}${pantryFinishHtml(db, r, ctx.factor, c.pantryUsed)}${cookLeftoverPanel(r, ctx.servings, P)}</div>
+        <textarea class="field" id="cookNote" placeholder="Note for next time (e.g. less salt, 5 more minutes in the oven)">${esc(c.note || '')}</textarea>`}${plateDoneHtml(r)}${pantryFinishHtml(db, r, ctx.factor, c.pantryUsed)}${cookLeftoverPanel(r, ctx.servings, P)}</div>
       <button class="btn block" id="cookClose">${r._shared ? 'BACK TO RECIPE' : 'SAVE & BACK TO RECIPE'}</button>`;
     if (!c.celebrated) { c.celebrated = true; confetti(); }
     // count the XP up like an arcade score
@@ -1329,6 +1333,7 @@ function renderCook() {
         <div class="where"><span class="tag lane-${k}">${esc(s.lane)} · ${esc(laneName(r, s.lane))}</span>${s.wait ? `<span class="pill off">${flame(12)} hands-off</span>` : ''}
           ${(s.merges || []).map((m) => `<span class="pill">⤵ ${esc(laneName(r, m))} joins</span>`).join('')}</div>
         ${c.i === 0 && r.notes?.length ? `<div class="flag info">📝 Last time: ${esc(r.notes[0].text)}</div>` : ''}
+        ${plateNowHtml(r, c.i)}
         <div class="bigtext">${renderText(s.text, r, ctx)}</div>
         ${(() => { const ids = [...new Set([...s.text.matchAll(/\{([\w-]+)/g)].map((m) => m[1]))]; const ings = ids.map((id) => r.ingredients.find((i) => i.id === id)).filter(Boolean); return ings.length ? `<div class="swaprow"><span class="small muted">Missing something?</span>${ings.map((i) => `<button class="pill" data-swap="${esc(i.id)}">⇄ ${esc(i.item)}</button>`).join('')}</div>` : ''; })()}
         ${s.timer ? `<button class="btn alt" data-timer="${esc(s.id)}">⏱ START ${esc(s.timer.label.toUpperCase())} · ${minutesText(s.timer.min)}</button>` : ''}
@@ -1338,7 +1343,7 @@ function renderCook() {
       <div class="nav"><button class="btn ghost" id="prev" ${c.i === 0 ? 'disabled' : ''}>◀ BACK</button><button class="btn good" id="next">${c.i === r.steps.length - 1 ? '★ FINISH' : 'DONE ▶'}</button></div>`;
   }
   document.body.append(el);
-  if (voice?.on && db.prefs.readAloud !== false && !c.finished && c.spoken !== c.i) { c.spoken = c.i; voice.say(stepSpeech(r, r.steps[c.i])); }
+  if (voice?.on && db.prefs.readAloud !== false && !c.finished && c.spoken !== c.i) { c.spoken = c.i; voice.say([...plateNow(r, c.i).map((y) => `${y.who}: ${y.text}`), stepSpeech(r, r.steps[c.i])].join('. ')); }
   if (c.finished && voice?.on) voice.say('Quest complete! Plus fifty X P.');
   el.addEventListener('click', (e) => {
     const t = e.target.closest('button');
@@ -1349,6 +1354,7 @@ function renderCook() {
       return closeCook(), render();
     }
     if (t.dataset.lo) { c.note = document.getElementById('cookNote')?.value || c.note; cookLeftoverClick(t, r, ctx.servings, P); return renderCook(); }
+    if (t.dataset.pl) { c.note = document.getElementById('cookNote')?.value || c.note; return plateClick(t, r, renderCook); }
     if (t.dataset.rate) { c.note = document.getElementById('cookNote')?.value || ''; rateRecipe(r, +t.dataset.rate); return renderCook(); }
     if (t.dataset.swap) return openSwap(r, t.dataset.swap, renderCook);
     if (t.id === 'pantryUse') { c.note = document.getElementById('cookNote')?.value || ''; c.pantryUsed = pantryUseUp(pctx, r, ctx.factor); return renderCook(); }
@@ -1562,6 +1568,7 @@ function render() {
   else if (route === 'prep') html = prepView(P);
   else if (route === 'ai') { html = aiView(); refreshEngines(); }
   else if (route === 'f' && findFamilyRecipe(db, arg)) html = recipeView(findFamilyRecipe(db, arg));
+  else if (route === 'plates') html = platesView();
   else if (route === 'badges') html = badgesView();
   else if (route === 'more') html = moreView();
   else if (route === 'collections' || route === 'c') html = collectionsView(route, arg, colCtx);
@@ -1616,6 +1623,7 @@ $app.addEventListener('input', (e) => {
   }
 });
 $app.addEventListener('change', (e) => {
+  if (e.target.dataset.plf) return plateChange(e.target);
   if (['aiTaste', 'aiSecond', 'aiAbout'].includes(e.target.id)) {
     const k = { aiTaste: 'taste', aiSecond: 'second', aiAbout: 'about' }[e.target.id];
     db.ai[k] = k === 'about' ? e.target.value.trim() : e.target.checked; db.ai.tasteAt = Date.now();
@@ -1636,6 +1644,7 @@ $app.addEventListener('click', async (e) => {
   if (d.tg) return togetherClick(t, r);
   if (d.cn) return connectClick(t);
   if (d.dn) return dinnersClick(t);
+  if (d.pl) return plateClick(t, r);
 
   if (route === 'pantry' && await pantryClick(t, d, pctx)) return;
   if ('back' in d) return history.length > 1 ? history.back() : go('#/');
@@ -2199,7 +2208,8 @@ if (Date.now() - (db.prefs.updateChecked || 0) > 6 * 3600000) setTimeout(() => c
 setTimeout(() => db.recipes.filter((r) => r.image && !r.photoFailed && (!r.photo || r.photoV !== PHOTO_VERSION)).slice(0, 8).forEach(ensurePhoto), 3000);
 
 initTogether({ db, save, toast, go, rerender, esc, award, celebrate, renderText, laneName, ctxFor, startTimer });
-initDinners({ db, save, rerender, toast, go, byId, aiToDraft, planDays, addToList, pantrySet, pantryHave, listPool, openExternal, sync: () => runSync(), track, touchList, tasteFor: () => tasteFor(db), secondLook: (...a) => secondLook(db, ...a) });
+initPlates({ db, save, rerender, toast, touchList });
+initDinners({ db, save, rerender, toast, go, byId, aiToDraft, planDays, addToList, pantrySet, pantryHave, listPool, openExternal, sync: () => runSync(), track, touchList, platesForNew: () => platesForNew(db), tasteFor: () => tasteFor(db), secondLook: (...a) => secondLook(db, ...a) });
 initConnect({ db, save, toast, rerender, esc, aiToDraft, touchList, shopFromAI });
 render();
 

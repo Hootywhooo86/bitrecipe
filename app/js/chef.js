@@ -7,6 +7,7 @@
 // TASTE: built fresh each time from your own star ratings, favourites and cook
 //   notes, plus anything you type about yourself. It can be switched off.
 import { callFunction } from './account.js';
+import { platesForNew } from './plates.js';
 
 const SEASONING = /garlic|ginger|chil[il]|jalap|cumin|paprika|curry|masala|turmeric|coriander|cilantro|basil|oregano|thyme|rosemary|dill|mint|parsley|sage|lemon|lime|vinegar|soy|miso|fish sauce|worcestershire|parmesan|feta|mustard|honey|maple|smoked|cinnamon|vanilla|nutmeg|cardamom|sesame|peanut|coconut|tomato paste|hot sauce|sriracha|gochujang|harissa|pesto|olive|caper|anchov|bacon|chocolate|onion/i;
 const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -33,7 +34,7 @@ export function tasteFor(db) {
 // Ask a second AI to check a recipe. Always answers { recipe, changes, engine } or { failed }.
 export async function secondLook(db, rec, writer, ask = {}, allergyIn = () => null) {
   try {
-    const out = await callFunction('bitrecipe-ai', { task: 'check', recipe: rec, writer, ...ask, taste: tasteFor(db) }, { timeoutMs: 75000 });
+    const out = await callFunction('bitrecipe-ai', { task: 'check', recipe: rec, writer, ...ask, taste: tasteFor(db), plate: platesForNew(db) }, { timeoutMs: 75000 });
     if (!out.recipe?.steps?.length || !out.recipe.ingredients?.length) return { failed: true };
     // never let a "better" version bring in something you're allergic to
     const had = new Set(rec.ingredients.map((i) => i.id));

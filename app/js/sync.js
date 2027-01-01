@@ -8,6 +8,7 @@
 //  - XP / badges / stats merge (highest / union) so no device loses progress;
 //  - deleting a recipe sends a tombstone so it disappears everywhere.
 
+import { mergePlates } from './plates.js';
 import { api, signedIn } from './account.js';
 
 function hash(str) {
@@ -39,6 +40,9 @@ const profileOf = (db) => ({
   shopReq: db.shopReq || null,
   cart: db.cart || null,
   orders: db.orders || null,
+  plates: db.plates || null,
+  plateFor: db.plateFor || null,
+  platesGone: db.platesGone || null,
 });
 
 function localItems(db) {
@@ -96,6 +100,7 @@ function applyRemote(db, row, localNewer = false) {
       db.prices ||= {};
       for (const [k, shops] of Object.entries(d.prices)) for (const [s, e] of Object.entries(shops || {})) if (e?.at && !(db.prices[k]?.[s]?.at >= e.at)) (db.prices[k] ||= {})[s] = e;
     }
+    mergePlates(db, d);
     if (d.aiTaste && !(db.ai?.tasteAt >= d.aiTaste.tasteAt)) Object.assign((db.ai ||= { engine: 'gemini', diet: '', servings: 4, time: '', useFridge: false }), d.aiTaste);
     if (localNewer) return;
     if (d.dinner) db.dinner = d.dinner;

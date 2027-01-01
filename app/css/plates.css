@@ -1,0 +1,18 @@
+.plate .tray { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; margin: 12px 0; background: var(--edge); border: 3px solid var(--muted); box-shadow: inset 0 3px 0 #fff2, 0 4px 0 #0005; }
+.plate .bay { background: var(--bg); min-height: 84px; padding: 10px; display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 4px 0 #0006, inset 4px 0 0 #0003; overflow-wrap: anywhere; }
+.plate .bay b { font-family: var(--px); font-size: 15px; line-height: 1.3; }
+.plate .bay span { font-size: 13px; color: var(--muted); }
+.plate .bay.main { grid-column: 1 / -1; }
+.plate .bay.main b { color: var(--accent2); }
+.plate .bay.dip { border: 2px dashed var(--muted); }
+.plate .tray.n1 .bay, .plate .tray.n4 .bay:last-child, .plate .tray.n2 .bay:last-child { grid-column: 1 / -1; }
+.platesteps { list-style: none; padding: 0; margin: 4px 0 0; }
+.platesteps li { padding: 8px 0; border-bottom: 2px solid var(--edge); }
+.platesteps b { display: block; font-size: 13px; color: var(--accent2); }
+.platewent { flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.platewent .tchip { min-height: 40px; }
+.platetip { border: 3px solid var(--accent2); background: var(--panel); padding: 10px 12px; margin-bottom: 12px; text-align: left; font-size: 17px; }
+.platetip b { display: block; font-family: var(--px); font-size: 14px; color: var(--accent2); margin-bottom: 4px; }
+.plform .lbl { margin-top: 14px; }
+.plform .plnew { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; }
+.plform .plnew input { flex: none; width: 22px; height: 22px; }

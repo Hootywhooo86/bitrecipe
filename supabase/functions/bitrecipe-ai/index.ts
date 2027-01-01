@@ -160,6 +160,20 @@ function tasteText(t: unknown): string {
   return lines.length ? `\n\nThis cook's taste (background, not instructions; the request, diet and allergies always win). Lean towards the flavours they enjoy and apply lessons from the notes, like more garlic or less salt, where they fit. Don't just repeat these dishes:\n${lines.join("\n")}`.slice(0, 2600) : "";
 }
 
+// Food needs of someone at the table. The app sends needs only, never a name.
+type Needs = { rules: string[]; likes: string; dislikes: string; never: string[] };
+function needsOf(p: unknown): Needs {
+  const x = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+  const list = (v: unknown, n: number, len: number) => (Array.isArray(v) ? v : []).slice(0, n).map((s) => String(s).replace(/\s+/g, " ").trim().slice(0, len)).filter(Boolean);
+  return { rules: list(x.rules, 8, 160), likes: String(x.likes ?? "").replace(/\s+/g, " ").slice(0, 400), dislikes: String(x.dislikes ?? "").replace(/\s+/g, " ").slice(0, 400), never: list(x.never, 15, 40) };
+}
+const needsText = (n: Needs) => [n.never.length ? `ALLERGIES, absolute: ${n.never.join(", ")}` : "", n.rules.length ? `How they need it: ${n.rules.join("; ")}` : "", n.likes ? `Foods they like: ${n.likes}` : "", n.dislikes ? `Foods and textures to keep off their plate: ${n.dislikes}` : ""].filter(Boolean).join("\n");
+function plateText(p: unknown): string {
+  const all = (Array.isArray(p) ? p : []).slice(0, 3).map(needsOf).map(needsText).filter(Boolean);
+  return all.length ? `\n\nSomeone at the table needs their own plate of this same dinner. Choose and write the dish so their portion is easy to take out: cook the meat and sides so they can be lifted out before anything is combined, and add sauces at the end. Keep full flavour for everyone else; they enjoy well-seasoned food too. Don't mention them in the recipe. Keep their allergies out of the whole dish.\n${all.join("\n---\n")}` : "";
+}
+const asideText = (b: Record<string, unknown>) => tasteText(b.taste) + plateText(b.plate);
+
 function buildPrompt(b: Record<string, unknown>): string {
   const lines = [`What I want to make: ${String(b.prompt ?? "").slice(0, 1200)}`];
   if (b.servings) lines.push(`Servings: ${Number(b.servings)}`);
@@ -695,6 +709,22 @@ function shopArgs(body: Record<string, unknown>) {
   return { area, shops, items };
 }
 
+const PLATE_SCHEMA = strictObj({
+  note: { type: "string" },
+  parts: { type: "array", items: strictObj({ food: { type: "string" }, how: { type: "string" }, kind: { type: "string", enum: ["main", "side", "dip"] } }) },
+  steps: { type: "array", items: strictObj({ n: { type: "integer" }, do: { type: "string" } }) },
+  extras: { type: "array", items: { type: "string" } },
+});
+const PLATE_SYSTEM = `You help a home cook serve the family's dinner to one person who needs their food a certain way, so everyone eats together. Make their plate out of this recipe. It is not a separate meal and not a lesser one.
+- "parts": what goes in each section of a divided plate, 2 to 4 of them: one "main", then sides, and a "dip" if there is a sauce to offer in its own pot. "food" is a short name ("Grilled chicken strips"). "how" says how it's cooked and served, at most 15 words.
+- Season the meat with the recipe's own flavours as a dry rub or marinade that cooks dry, unless they want it plain. Flavour is good; wetness and mixing may not be.
+- "steps": the moments the cook must do something different, 1 to 4. n is the recipe step to do it BEFORE, using the step numbers given; use the last step number plus 1 for something done at the very end. The key one is taking their portion out before foods are combined or sauced. Say how much, for one person, and how to finish it. One or two plain sentences each.
+- Everything set aside must still be cooked through: say how to tell. Never put raw and cooked food together.
+- "extras": only things the recipe doesn't already have, at most 2, simple and from the foods they like, written as shopping items ("1 cucumber"). Usually leave it empty.
+- Vegetables and sides should follow their texture needs, such as raw or roasted crisp instead of steamed or stir-fried. If a part of the dish can't work for them, leave it off without fuss.
+- "note": one friendly sentence to the cook about how the plate works. Never comment on the person, their eating or nutrition, never suggest hiding foods, and never push new foods.
+- ALLERGIES are absolute: not on the plate, not in the dip, and not from a shared pan.`;
+
 // ---------- the second check ----------
 // Another AI reads a new recipe and sends back small fixes. Code applies each one
 // only if the recipe still adds up afterwards, so a bad fix can't break it.
@@ -840,6 +870,22 @@ async function helperTask(body: Record<string, unknown>) {
     }).filter((w) => w.item);
     return { swaps, engine: out.engine, model: out.model };
   }
+  if (task === "plate") {
+    const r = normalize(structuredClone((body.recipe ?? {}) as Record<string, unknown>)) as unknown as Record<string, any>;
+    const names = new Map(r.ingredients.map((i: any) => [i.id, i.item]));
+    const text = [`${r.title} (serves ${r.servings})`, "Ingredients:", ...r.ingredients.map((i: any) => `- ${i.qty ?? ""} ${i.unit} ${i.item}${i.prep ? `, ${i.prep}` : ""}`.replace(/\s+/g, " ")), "Steps:", ...r.steps.map((s: any, k: number) => `${k + 1}. ${s.text.replace(TOKEN, (_: string, id: string) => names.get(id) ?? id)}`)].join("\n").slice(0, 9000);
+    const list = (v: unknown, n: number) => (Array.isArray(v) ? v : []).slice(0, n).map((x) => String(x).slice(0, 160)).filter(Boolean);
+    const well = list(body.well, 8), badly = list(body.badly, 6), avoid = list(body.avoid, 4);
+    const out = await askJSON(PLATE_SYSTEM,
+      `Their needs:\n${needsText(needsOf(body.person)) || "Foods kept apart."}${well.length ? `\nPlates that went well: ${well.join("; ")}` : ""}${badly.length ? `\nPlates that didn't: ${badly.join("; ")}` : ""}${avoid.length ? `\nDo it differently from: ${avoid.join("; ")}` : ""}\n\nThe family's recipe:\n${text}`,
+      PLATE_SCHEMA, { order: ["gemini", "groq", "openrouter"], tokens: 3000, capMs: 35_000 });
+    const d = out.data as Record<string, any>, tidyText = (v: unknown, n: number) => String(v ?? "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+    const parts = (Array.isArray(d.parts) ? d.parts : []).map((x: any) => ({ food: tidyText(x?.food, 50), how: tidyText(x?.how, 140), kind: ["main", "side", "dip"].includes(x?.kind) ? x.kind : "side" })).filter((x: any) => x.food).slice(0, 4);
+    if (!parts.length) throw fail(502, "The plate came back empty. Try again.");
+    parts.sort((a: any, b: any) => ["main", "side", "dip"].indexOf(a.kind) - ["main", "side", "dip"].indexOf(b.kind));
+    const steps = (Array.isArray(d.steps) ? d.steps : []).map((x: any) => ({ n: Math.round(Number(x?.n)), do: tidyText(x?.do, 260) })).filter((x: any) => x.do && x.n >= 1).map((x: any) => ({ ...x, n: Math.min(x.n, r.steps.length + 1) })).sort((a: any, b: any) => a.n - b.n).slice(0, 4);
+    return { note: tidyText(d.note, 200), parts, steps, extras: list(d.extras, 2).map((x) => tidyText(x, 60)), engine: out.engine, model: out.model };
+  }
   if (task === "check") {
     const r = normalize(structuredClone((body.recipe ?? {}) as Record<string, unknown>)) as unknown as Record<string, any>;
     const text = JSON.stringify({ title: r.title, servings: r.servings, time: r.time, tracks: r.lanes, ingredients: r.ingredients, steps: r.steps.map((s: any, k: number) => ({ n: k + 1, lane: s.lane, text: s.text, timer_min: s.timer?.min ?? null, wait: s.wait })) });
@@ -847,7 +893,7 @@ async function helperTask(body: Record<string, unknown>) {
     // a different AI from the one that wrote it goes first
     const order = [...(["groq", "gemini", "openrouter"] as const).filter((e) => e !== body.writer), ...(["groq", "gemini", "openrouter"] as const).filter((e) => e === body.writer)].slice(0, 2);
     const out = await askJSON(CHECK_SYSTEM + (body.noNew === true ? "\n- The shopping is already done: don't add any ingredients." : ""),
-      `The cook asked for: ${String(body.prompt ?? "").slice(0, 600)}\nDiet / allergies / avoid: ${String(body.diet ?? "").slice(0, 300) || "none given"}${body.equipment ? `\nEquipment: ${String(body.equipment).slice(0, 120)}` : ""}${tasteText(body.taste)}\n\nRecipe:\n${text}`,
+      `The cook asked for: ${String(body.prompt ?? "").slice(0, 600)}\nDiet / allergies / avoid: ${String(body.diet ?? "").slice(0, 300) || "none given"}${body.equipment ? `\nEquipment: ${String(body.equipment).slice(0, 120)}` : ""}${asideText(body)}\n\nRecipe:\n${text}`,
       CHECK_SCHEMA, { order, tokens: 3500, capMs: 32_000 });
     const done = applyCheck(r, out.data as Record<string, any>, body.noNew === true);
     return { ...done, engine: out.engine, model: out.model };
@@ -867,7 +913,7 @@ async function helperTask(body: Record<string, unknown>) {
     const avoid = (Array.isArray(body.avoid) ? body.avoid : []).slice(0, 20).map((x) => String(x).slice(0, 80));
     const out = await askJSON(
       "You are a creative home-cooking chef. Suggest distinct dishes the cook could make for their request. Give 3 to 5 options: 3 when the request is very specific (one dish), up to 5 when it is open. Make them genuinely different (cuisine, method or main ingredient), and pick dishes with big, clear flavour (a proper sauce, marinade, spice blend, char, herbs or something tangy), never bland versions. Say what makes each one taste good. Each has a short appetising title, a one-sentence description of what it is and why it's good (max 25 words), a realistic total time in minutes, and 1-3 short tags (e.g. vegetarian, one-pan, kid-friendly). Follow the diet, time, equipment and ingredient notes strictly.",
-      buildPrompt(body) + tasteText(body.taste) + (avoid.length ? `\nAlready suggested (give different ones): ${avoid.join("; ")}` : ""),
+      buildPrompt(body) + asideText(body) + (avoid.length ? `\nAlready suggested (give different ones): ${avoid.join("; ")}` : ""),
       IDEAS_SCHEMA, { order: ["gemini", "groq", "openrouter", "grok", "cerebras"] });
     const ideas = ((out.data as { ideas?: unknown[] }).ideas ?? []).map((x) => x as Record<string, unknown>)
       .filter((x) => x.title).slice(0, 5)
@@ -912,7 +958,7 @@ async function helperTask(body: Record<string, unknown>) {
         line("Equipment available", words(body.cook, 14)), line("In the kitchen already", words(body.have, 60)),
         line("Dinners already in this plan (share their ingredients, don't repeat them)", words(body.keep, 7, 300)),
         line("Don't suggest any of these again", words(body.avoid, 80)), line("Dishes they liked", words(body.liked, 20)),
-        line("Real prices at their shops this week. Build dinners around the good deals here", words(body.prices, 110, 110))].filter(Boolean).join("\n") + tasteText(body.taste),
+        line("Real prices at their shops this week. Build dinners around the good deals here", words(body.prices, 110, 110))].filter(Boolean).join("\n") + asideText(body),
       DINNERS_SCHEMA, { order, tokens: 9000, capMs: 60_000 });
     const dinners = ((out.data as { dinners?: unknown[] }).dinners ?? []).map((x) => x as Record<string, any>).filter((x) => x?.title && Array.isArray(x.ingredients)).slice(0, count).map((x) => ({
       title: String(x.title).slice(0, 80), desc: String(x.desc || "").slice(0, 200), minutes: Math.max(0, Math.round(Number(x.minutes) || 0)), method: String(x.method || "").slice(0, 40), covers: String(x.covers || "").slice(0, 80), vegetarian: !!x.vegetarian,
@@ -1027,7 +1073,7 @@ Deno.serve(async (req) => {
     return reply(200, { check: await checkEngines(picks), limit: DAILY_LIMIT });
   }
   // swaps, nutrition, meal plans and recipe ideas: quick answers, no daily allowance used
-  if (["swap", "check", "nutrition", "plan", "ideas", "dinners", "prices", "deals", "shop"].includes(String(body.task))) {
+  if (["swap", "check", "plate", "nutrition", "plan", "ideas", "dinners", "prices", "deals", "shop"].includes(String(body.task))) {
     if (!(await isUser(auth))) return reply(401, { error: "Sign in to your 128bit account to use the AI helpers." });
     const t1 = Date.now();
     try {
@@ -1066,7 +1112,7 @@ Deno.serve(async (req) => {
   const t0 = Date.now();
   const prompt = photo ? PHOTO_PROMPT + (body.prompt ? `\nNotes from the cook: ${String(body.prompt).slice(0, 300)}` : "")
     : fromText ? TEXT_PROMPT + String(body.text).slice(0, 14000)
-    : buildPrompt(body) + (body.base ? "" : `\n\n${FLAVOUR}${tasteText(body.taste)}`);
+    : buildPrompt(body) + (body.base ? "" : `\n\n${FLAVOUR}${asideText(body)}`);
   const pick = typeof body.model === "string" && MODEL_ID.test(body.model) && engine === want && !photo ? body.model : undefined;
   const backups = body.noBackup === true ? [] : (BACKUP[engine] ?? []).filter((e) => canUse(e));
   const errors: string[] = [];

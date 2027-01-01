@@ -101,8 +101,9 @@ function storeFrom(name) {
 }
 
 // ---------- food rules, checked here as well as asked of the AI ----------
-function allergenIn(text) {
-  for (const a of allergyWords()) {
+const allergenIn = (text) => allergyHit(text, allergyWords());
+export function allergyHit(text, words) {
+  for (const a of words) {
     const key = norm(a), known = Object.keys(ALLERGENS).find((k) => k === key || k.replace(/s$/, '') === key.replace(/s$/, '') || (key === 'dairy' && k === 'milk') || (key === 'gluten' && k === 'wheat') || (key === 'nuts' && k === 'tree nuts'));
     const t = known && FREE[known] ? text.replace(FREE[known], ' ') : text;
     if (known ? ALLERGENS[known].test(t) || (key === 'nuts' && ALLERGENS.peanuts.test(t)) : hasWord(t, a)) return a;
@@ -464,7 +465,7 @@ async function askDinners(count, keep, extra = [], deals = []) {
   for (let go = 0; go < 2 && out.length < count; go++) {
     const res = await callFunction('bitrecipe-ai', {
       task: 'dinners', count: count - out.length, family: d.family, budget: d.budget, engine: c.db.ai?.engine, allergies: allergyWords(), never: [...split(r.never), ...by('avoid')], want: d.want.filter((w) => ![...keep, ...out].some((s) => covers(s, w))),
-      use: by('use'), haveProtein: by('have'), veg: Math.max(0, r.veg - [...keep, ...out].filter((s) => s.vegetarian).length), minutes: r.minutes, kids: r.kids, cook: r.cook, have, prices, taste: c.tasteFor(), liked: d.style === 'fav' ? liked : [],
+      use: by('use'), haveProtein: by('have'), veg: Math.max(0, r.veg - [...keep, ...out].filter((s) => s.vegetarian).length), minutes: r.minutes, kids: r.kids, cook: r.cook, have, prices, taste: c.tasteFor(), plate: c.platesForNew(), liked: d.style === 'fav' ? liked : [],
       keep: [...keep, ...out].map((s) => `${s.title}: ${s.ing.map((i) => i.item).join(', ')}`), avoid: [...dropped.map((x) => x.title), ...avoid].slice(0, 80),
     }, { timeoutMs: 140000 });
     const seen = new Set([...avoid, ...out.map((s) => s.title)].map(norm));
@@ -562,7 +563,7 @@ async function rate(id, v) {
     try {
       const full = `${s.title}. ${s.desc} Use exactly these ingredients and amounts, adding nothing except salt, pepper, oil or water: ${s.ing.map(asLine).join(', ')}`;
       const ai = c.db.ai || {}, sys = c.db.prefs.system, no = [...allergyWords().map((a) => `ALLERGY: ${a}`), ...split(d.rules.never).map((x) => 'no ' + x)].join(', ');
-      const res = await callFunction('bitrecipe-ai', { prompt: full.slice(0, 1190), engine: ai.engine, model: ai.models?.[ai.engine] || undefined, models: ai.models || {}, servings: +d.family, diet: no, equipment: s.method || undefined, units: sys === 'orig' ? null : sys, have: [], taste: c.tasteFor() });
+      const res = await callFunction('bitrecipe-ai', { prompt: full.slice(0, 1190), engine: ai.engine, model: ai.models?.[ai.engine] || undefined, models: ai.models || {}, servings: +d.family, diet: no, equipment: s.method || undefined, units: sys === 'orig' ? null : sys, have: [], taste: c.tasteFor(), plate: c.platesForNew() });
       let r = c.aiToDraft(res.recipe, res.engine, res.model);
       if (ai.second !== false && !problemWith(r.title, r.ingredients)) {
         const look = await c.secondLook(res.recipe, res.engine, { prompt: full.slice(0, 590), diet: no, equipment: s.method || undefined, noNew: true });
