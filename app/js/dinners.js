@@ -464,7 +464,7 @@ async function askDinners(count, keep, extra = [], deals = []) {
   for (let go = 0; go < 2 && out.length < count; go++) {
     const res = await callFunction('bitrecipe-ai', {
       task: 'dinners', count: count - out.length, family: d.family, budget: d.budget, engine: c.db.ai?.engine, allergies: allergyWords(), never: [...split(r.never), ...by('avoid')], want: d.want.filter((w) => ![...keep, ...out].some((s) => covers(s, w))),
-      use: by('use'), haveProtein: by('have'), veg: Math.max(0, r.veg - [...keep, ...out].filter((s) => s.vegetarian).length), minutes: r.minutes, kids: r.kids, cook: r.cook, have, prices, liked: d.style === 'fav' ? liked : [],
+      use: by('use'), haveProtein: by('have'), veg: Math.max(0, r.veg - [...keep, ...out].filter((s) => s.vegetarian).length), minutes: r.minutes, kids: r.kids, cook: r.cook, have, prices, taste: c.tasteFor(), liked: d.style === 'fav' ? liked : [],
       keep: [...keep, ...out].map((s) => `${s.title}: ${s.ing.map((i) => i.item).join(', ')}`), avoid: [...dropped.map((x) => x.title), ...avoid].slice(0, 80),
     }, { timeoutMs: 140000 });
     const seen = new Set([...avoid, ...out.map((s) => s.title)].map(norm));
@@ -562,8 +562,12 @@ async function rate(id, v) {
     try {
       const full = `${s.title}. ${s.desc} Use exactly these ingredients and amounts, adding nothing except salt, pepper, oil or water: ${s.ing.map(asLine).join(', ')}`;
       const ai = c.db.ai || {}, sys = c.db.prefs.system, no = [...allergyWords().map((a) => `ALLERGY: ${a}`), ...split(d.rules.never).map((x) => 'no ' + x)].join(', ');
-      const res = await callFunction('bitrecipe-ai', { prompt: full.slice(0, 1190), engine: ai.engine, model: ai.models?.[ai.engine] || undefined, models: ai.models || {}, servings: +d.family, diet: no, equipment: s.method || undefined, units: sys === 'orig' ? null : sys, have: [] });
-      const r = c.aiToDraft(res.recipe, res.engine, res.model);
+      const res = await callFunction('bitrecipe-ai', { prompt: full.slice(0, 1190), engine: ai.engine, model: ai.models?.[ai.engine] || undefined, models: ai.models || {}, servings: +d.family, diet: no, equipment: s.method || undefined, units: sys === 'orig' ? null : sys, have: [], taste: c.tasteFor() });
+      let r = c.aiToDraft(res.recipe, res.engine, res.model);
+      if (ai.second !== false && !problemWith(r.title, r.ingredients)) {
+        const look = await c.secondLook(res.recipe, res.engine, { prompt: full.slice(0, 590), diet: no, equipment: s.method || undefined, noNew: true });
+        if (look.recipe) r = c.aiToDraft(look.recipe, res.engine, res.model);
+      }
       const why = problemWith(r.title, r.ingredients);
       if (why) throw new Error(`The full recipe came back with ${why}, so it wasn’t saved. Tap 👍 to try again or 👎 to swap it.`);
       r.id += Math.random().toString(36).slice(2, 6); r.title = s.title; r.needsReview = true;

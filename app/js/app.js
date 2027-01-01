@@ -1,4 +1,5 @@
 // Recipix app shell: library -> import -> review -> recipe -> cook mode.
+import { tasteOf, tasteFor, secondLook } from './chef.js';
 import { SAMPLES } from './samples.js';
 import { importAnything, parseIngredientLine, linkSteps, tokensToMarkers, markersToTokens, guessEquipment, timerFrom } from './parse.js';
 import { amountText, itemText, minutesText } from './units.js';
@@ -376,7 +377,7 @@ function reviewView() {
   return `
   <header class="top"><button class="icon-btn" data-back aria-label="Back">◀</button><div class="title">${session.writing ? 'WRITE A RECIPE' : session.editing ? 'EDIT RECIPE' : 'CHECK IT'}</div></header>
   <main>
-    ${session.flags.map((f) => `<div class="flag ${f.level}">${esc(f.text)}</div>`).join('')}
+    ${session.flags.map((f) => `<div class="flag ${f.level}">${esc(f.text)}${f.list ? `<ul class="tastelist">${f.list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${d.firstTry ? '<button class="pill" id="firstTry" style="margin-top:8px">↺ use the first version</button>' : ''}` : ''}</div>`).join('')}
     ${d.importDebug?.input && !session.editing ? `<div class="panel aifix">
       <p class="small">${!d.ingredients.length || !d.steps.length ? '<b>This didn’t read well.</b> ' : ''}Something off? The AI chef can re-read the original text into a clean Track Map, keeping its amounts.</p>
       <button class="btn ai block" id="aiFix" ${session.aiFixBusy ? 'disabled' : ''}>${session.aiFixBusy ? 'RE-READING… (10–40 S)' : '✨ FIX IT WITH AI'}</button>
@@ -769,6 +770,19 @@ const METHODS = [['', 'ANY', ''], ['slow cooker', '🍲 SLOW COOKER', 'Make it i
   ['no-cook', '🥗 NO COOK', 'No cooking at all: no oven, stove or appliances.']];
 const methodOf = (r) => { const t = [...(r.equipment || []), ...r.lanes.map((l) => l.name), ...r.steps.map((s) => s.text)].join(' ').toLowerCase(); return /slow cooker|crock ?pot/.test(t) ? 'slow cooker' : /instant pot|pressure cook/.test(t) ? 'instant pot' : /air fry/.test(t) ? 'air fryer' : /\boven\b|bake|roast/.test(t) ? 'oven' : /pan|pot|skillet|stove|simmer|boil|fry/.test(t) ? 'stovetop' : ''; };
 const AI_IDEAS = ['Slow cooker chili', 'Quick weeknight pasta', 'Use up ripe bananas', 'High-protein breakfast', 'Kid-friendly dinner', 'One-pan chicken', 'Vegan curry', 'Easy birthday cake', 'Meal-prep lunches'];
+function tastePanel(a) {
+  const t = tasteOf(db), n = t.loved.length + t.disliked.length, on = a.taste !== false;
+  const list = (h, v) => (v.length ? `<p class="lbl" style="margin-top:10px">${h}</p><ul class="small tastelist">${v.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+  return `<details class="panel engpanel" id="tastePanel">
+      <summary class="h">👅 MY TASTE · <span class="muted">${on ? (n || t.notes.length ? 'LEARNING' : 'NEW') : 'OFF'}</span></summary>
+      <label class="row small" style="gap:8px;margin-top:12px"><input type="checkbox" id="aiTaste" ${on ? 'checked' : ''}> Shape new recipes and ideas to what I like</label>
+      <label class="row small" style="gap:8px;margin-top:12px"><input type="checkbox" id="aiSecond" ${a.second !== false ? 'checked' : ''}> Have a second AI check every new recipe</label>
+      <label class="lbl" for="aiAbout" style="margin-top:12px">Anything the chef should know?</label>
+      <input class="field" id="aiAbout" maxlength="300" placeholder="e.g. love spicy, go easy on salt, kids hate mushrooms" value="${esc(a.about || '')}">
+      ${n || t.notes.length ? `${list('You loved', t.loved)}${list('Not for you', t.disliked)}${list('Your cook notes', t.notes)}` : '<p class="hint">Nothing learned yet. Give recipes stars and leave a note after cooking, like “needed more garlic”.</p>'}
+      <p class="hint">When this is on, the list above goes to the AI with your request, so keep private things out of your notes. Allergies belong in the allergy box, not here.</p>
+    </details>`;
+}
 function aiView() {
   const a = (db.ai ||= { engine: 'gemini', diet: '', servings: 4, time: '', useFridge: false });
   const eng = session.aiEngines;
@@ -796,7 +810,8 @@ function aiView() {
       <input class="field" id="aiDiet" placeholder="e.g. no nuts, vegetarian, dairy-free" value="${esc(a.diet || '')}">
       <label class="row small" style="gap:8px;margin-top:12px"><input type="checkbox" id="aiFridge" ${a.useFridge ? 'checked' : ''}> Use what’s in my fridge (${(db.fridge?.have || []).length} ticked in 🧊 What can I make?)</label>
     </div>
-    ${busy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">COOKING UP ${session.aiPicked ? esc(session.aiPicked.toUpperCase()) : 'YOUR RECIPE'}</span><p class="small muted">${['groq', 'cerebras'].includes(a.engine) ? 'A few seconds…' : a.engine === 'claude' ? 'This takes about 20–40 seconds.' : 'About 10–30 seconds…'}</p></div>`
+    ${session.aiTasting ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">TASTING IT…</span><p class="small muted">A second AI is checking the seasoning, amounts, times and safety. Up to a minute.</p><button class="pill" id="aiSkipCheck" style="margin-top:8px">skip the check</button></div>`
+      : busy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">COOKING UP ${session.aiPicked ? esc(session.aiPicked.toUpperCase()) : 'YOUR RECIPE'}</span><p class="small muted">${['groq', 'cerebras'].includes(a.engine) ? 'A few seconds…' : a.engine === 'claude' ? 'This takes about 20–40 seconds.' : 'About 10–30 seconds…'}</p></div>`
       : session.ideasBusy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">THINKING OF IDEAS</span><p class="small muted">A few seconds…</p></div>`
       : session.aiIdeas?.length ? `<div class="h" style="margin-top:4px">✨ PICK ONE TO COOK</div>
         <div class="ideas">${session.aiIdeas.map((i, k) => `<button class="panel ideacard" data-pickidea="${k}">
@@ -806,6 +821,7 @@ function aiView() {
       : `<button class="btn ai block" id="aiIdeasGo">✨ SHOW ME IDEAS</button>
         <button class="pill" id="aiGo" style="display:block;margin:10px auto 0">or skip the ideas and make it straight away</button>`}
     <div id="aiMsg">${session.aiError ? `<div class="flag bad" style="margin-top:12px">${esc(session.aiError)}</div>` : ''}</div>
+    ${tastePanel(a)}
     <details class="panel engpanel" ${session.aiCheck || session.aiChecking ? 'open' : ''}>
       <summary class="h">⚙ AI ENGINE · <span class="muted">${esc({ gemini: 'GEMINI', openrouter: 'OPENROUTER', grok: 'GROK', groq: 'GROQ', cerebras: 'CEREBRAS', claude: 'CLAUDE' }[a.engine] || '')}</span></summary>
       <div class="engines">${engBtn('gemini', 'GEMINI', '1st choice')}${engBtn('groq', 'GROQ', 'gpt-oss-120b')}${engBtn('openrouter', 'OPENROUTER', 'free models')}${engBtn('grok', 'GROK', 'by xAI')}${engBtn('cerebras', 'CEREBRAS', 'lightning fast')}${engBtn('claude', 'CLAUDE', 'best recipes')}</div>
@@ -897,7 +913,7 @@ async function aiIdeas(more = false) {
   try {
     const res = await callFunction('bitrecipe-ai', {
       task: 'ideas', prompt, servings: a.servings, time: a.time, diet: a.diet,
-      equipment: METHODS.find(([k]) => k && k === a.method)?.[2], have: a.useFridge ? db.fridge?.have || [] : [], avoid: session.aiSeen,
+      equipment: METHODS.find(([k]) => k && k === a.method)?.[2], have: a.useFridge ? db.fridge?.have || [] : [], avoid: session.aiSeen, taste: tasteFor(db),
     }, { timeoutMs: 60000 });
     if (res.recipe && !res.ideas) {
       // the 128bit server hasn't got the ideas step yet: it made the recipe straight away
@@ -911,11 +927,13 @@ async function aiIdeas(more = false) {
 }
 
 // An AI recipe -> the usual check-it screen.
-function showAIDraft(res, parent) {
-    const draft = aiToDraft(res.recipe, res.engine, res.model, parent);
+function showAIDraft(res, parent, look) {
+    const draft = aiToDraft(look?.recipe || res.recipe, res.engine, res.model, parent);
     session.draft = draft; session.editing = null; session.writing = false;
+    draft.firstTry = look?.changes?.length ? { recipe: res.recipe, engine: res.engine, model: res.model } : undefined;
     session.flags = [
       { level: 'good', text: `✨ Made by the AI chef (${{ claude: 'Claude', groq: 'Groq', gemini: 'Gemini', cerebras: 'Cerebras', openrouter: 'OpenRouter', grok: 'Grok' }[res.engine] || 'AI'}). Check it over, change anything you like, then save.` },
+      ...(look?.changes?.length ? [{ level: 'info', text: `👅 Second check by ${ENGINE_NAMES[look.engine] || 'another AI'}:`, list: look.changes }] : look?.recipe ? [{ level: 'info', text: `👅 ${ENGINE_NAMES[look.engine] || 'Another AI'} checked it and had nothing to fix.` }] : look?.failed ? [{ level: 'info', text: 'The second check didn’t answer this time, so this is the first version.' }] : []),
       ...(res.backupFor ? [{ level: 'warn', text: `${ENGINE_NAMES[res.backupFor] || res.backupFor} didn’t manage it (${res.firstError || 'no answer'}), so ${ENGINE_NAMES[res.engine] || res.engine} (${res.model}) made this one.` }] : []),
       ...(typeof res.remaining === 'number' ? [{ level: 'info', text: `${res.remaining} AI recipe${res.remaining === 1 ? '' : 's'} left today.` }] : []),
     ];
@@ -936,9 +954,19 @@ async function runAI(extra = {}) {
       prompt, engine: a.engine, model: a.models?.[a.engine] || undefined, models: a.models || {}, servings: extra.base ? undefined : a.servings, time: extra.base ? undefined : a.time,
       diet: a.diet, units: db.prefs.system === 'orig' ? null : db.prefs.system,
       equipment: extra.base ? undefined : METHODS.find(([k]) => k && k === a.method)?.[2],
-      have: a.useFridge && !extra.base ? db.fridge?.have || [] : [], base: extra.base,
+      have: a.useFridge && !extra.base ? db.fridge?.have || [] : [], base: extra.base, taste: extra.base ? undefined : tasteFor(db),
     });
-    showAIDraft(res, extra.parent);
+    let look = null;
+    if (!extra.base && a.second !== false && res.recipe) {
+      const redraw = () => { if (location.hash === '#/ai') rerender(); };
+      session.aiTasting = true; redraw();
+      look = await Promise.race([
+        secondLook(db, res.recipe, res.engine, { prompt, diet: a.diet, equipment: METHODS.find(([k]) => k && k === a.method)?.[2] }, allergyFlag),
+        new Promise((ok) => { session.skipCheck = () => ok(null); }),
+      ]);
+      session.aiTasting = false;
+    }
+    showAIDraft(res, extra.parent, look);
   } catch (e) {
     session.aiBusy = false; session.aiError = e.message;
     refreshEngines(true);
@@ -1588,6 +1616,11 @@ $app.addEventListener('input', (e) => {
   }
 });
 $app.addEventListener('change', (e) => {
+  if (['aiTaste', 'aiSecond', 'aiAbout'].includes(e.target.id)) {
+    const k = { aiTaste: 'taste', aiSecond: 'second', aiAbout: 'about' }[e.target.id];
+    db.ai[k] = k === 'about' ? e.target.value.trim() : e.target.checked; db.ai.tasteAt = Date.now();
+    return save();
+  }
   if (e.target.dataset.color) rerender();
   if (e.target.id === 'staples') { db.fridge.staples = e.target.checked; save(); rerender(); }
   if (e.target.dataset.plansel && e.target.value) { session.planAsk = document.getElementById('planAsk')?.value ?? session.planAsk; togglePlan(e.target.dataset.plansel, e.target.value); rerender(); }
@@ -1611,6 +1644,12 @@ $app.addEventListener('click', async (e) => {
   if (d.filter) { session.filter = d.filter; return rerender(); }
   if (prepClick(t, P)) return;
   if (t.id === 'writeNew') return startWriting();
+  if (t.id === 'firstTry' && session.draft?.firstTry) {
+    const f = session.draft.firstTry, old = session.draft;
+    session.draft = { ...aiToDraft(f.recipe, f.engine, f.model), photo: old.photo, image: old.image, tags: old.tags };
+    session.flags = [{ level: 'info', text: 'This is the first version, before the second check.' }];
+    return rerender();
+  }
   if (route === 'ai') {
     db.ai ||= { engine: 'gemini', diet: '', servings: 4, time: '', useFridge: false };
     const keepForm = () => {
@@ -1619,10 +1658,12 @@ $app.addEventListener('click', async (e) => {
       db.ai.time = document.getElementById('aiTime')?.value ?? db.ai.time;
       db.ai.diet = (document.getElementById('aiDiet')?.value ?? db.ai.diet).trim();
       db.ai.useFridge = !!document.getElementById('aiFridge')?.checked;
+      db.ai.about = (document.getElementById('aiAbout')?.value ?? db.ai.about ?? '').trim();
     };
     if (d.idea) { keepForm(); session.aiPrompt = d.idea; return rerender(); }
     if (d.engine) { keepForm(); db.ai.engine = d.engine; save(); return rerender(); }
     if (d.method != null) { keepForm(); db.ai.method = d.method; save(); return rerender(); }
+    if (t.id === 'aiSkipCheck') return session.skipCheck?.();
     if (t.id === 'aiGo') { keepForm(); save(); session.aiPicked = null; return runAI(); }
     if (t.id === 'aiIdeasGo' || t.id === 'aiMoreIdeas') { keepForm(); save(); return aiIdeas(t.id === 'aiMoreIdeas'); }
     if (t.id === 'aiIdeasClear') { session.aiIdeas = null; session.aiSeen = []; return rerender(); }
@@ -1739,7 +1780,7 @@ $app.addEventListener('click', async (e) => {
       const shareAfter = !!document.getElementById('alsoFamily')?.checked;
       const rec = finalize(structuredClone(dr));
       rec.ingredients.forEach((i) => { delete i.edited; });
-      delete rec.needsReview; delete rec.reviewFlags;
+      delete rec.needsReview; delete rec.reviewFlags; delete rec.firstTry;
       const idx = db.recipes.findIndex((x) => x.id === rec.id);
       if (idx >= 0) db.recipes[idx] = rec; else { db.recipes.unshift(rec); emit('recipe.saved', { recipeId: rec.id, title: rec.title, platform: rec.source?.platform }); setTimeout(() => { award(XP.save, 'saved'); track('save'); }, 600); }
       ensurePhoto(rec);
@@ -2158,7 +2199,7 @@ if (Date.now() - (db.prefs.updateChecked || 0) > 6 * 3600000) setTimeout(() => c
 setTimeout(() => db.recipes.filter((r) => r.image && !r.photoFailed && (!r.photo || r.photoV !== PHOTO_VERSION)).slice(0, 8).forEach(ensurePhoto), 3000);
 
 initTogether({ db, save, toast, go, rerender, esc, award, celebrate, renderText, laneName, ctxFor, startTimer });
-initDinners({ db, save, rerender, toast, go, byId, aiToDraft, planDays, addToList, pantrySet, pantryHave, listPool, openExternal, sync: () => runSync(), track, touchList });
+initDinners({ db, save, rerender, toast, go, byId, aiToDraft, planDays, addToList, pantrySet, pantryHave, listPool, openExternal, sync: () => runSync(), track, touchList, tasteFor: () => tasteFor(db), secondLook: (...a) => secondLook(db, ...a) });
 initConnect({ db, save, toast, rerender, esc, aiToDraft, touchList, shopFromAI });
 render();
 

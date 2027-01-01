@@ -25,6 +25,7 @@ const profileOf = (db) => ({
   pinterest: db.pinterest || { boards: [] },
   fridge: db.fridge || null,
   aiModels: db.ai?.models || {},
+  aiTaste: db.ai?.tasteAt ? { taste: db.ai.taste !== false, second: db.ai.second !== false, about: db.ai.about || '', tasteAt: db.ai.tasteAt } : null,
   familyName: db.family?.name || '',
   plan: db.plan || null,
   leftovers: db.leftovers || null,
@@ -95,6 +96,7 @@ function applyRemote(db, row, localNewer = false) {
       db.prices ||= {};
       for (const [k, shops] of Object.entries(d.prices)) for (const [s, e] of Object.entries(shops || {})) if (e?.at && !(db.prices[k]?.[s]?.at >= e.at)) (db.prices[k] ||= {})[s] = e;
     }
+    if (d.aiTaste && !(db.ai?.tasteAt >= d.aiTaste.tasteAt)) Object.assign((db.ai ||= { engine: 'gemini', diet: '', servings: 4, time: '', useFridge: false }), d.aiTaste);
     if (localNewer) return;
     if (d.dinner) db.dinner = d.dinner;
     if ('shopReq' in d) db.shopReq = d.shopReq;
