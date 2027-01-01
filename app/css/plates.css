@@ -16,3 +16,8 @@
 .plform .lbl { margin-top: 14px; }
 .plform .plnew { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; }
 .plform .plnew input { flex: none; width: 22px; height: 22px; }
+.sfbtn { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px; min-height: 60px; text-align: left; background: var(--panel); border: 3px solid var(--edge); color: var(--ink); box-shadow: 0 4px 0 #0005; }
+.sfbtn.on { border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 14%, var(--panel)); }
+.sfbtn b { display: block; font-family: var(--px); font-size: 15px; }
+.sfbox { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 3px solid var(--muted); background: var(--bg); font-weight: 700; }
+.sfbtn.on .sfbox { border-color: var(--accent2); color: var(--accent2); }

@@ -1,5 +1,5 @@
 // Recipix app shell: library -> import -> review -> recipe -> cook mode.
-import { initPlates, platesView, platePanels, plateClick, plateChange, plateNow, plateNowHtml, plateDoneHtml, platesForNew } from './plates.js';
+import { initPlates, platesView, platePanels, plateClick, plateChange, plateNow, plateNowHtml, plateDoneHtml, platesForNew, sensoryButton, sensoryToggle } from './plates.js';
 import { tasteOf, tasteFor, secondLook } from './chef.js';
 import { SAMPLES } from './samples.js';
 import { importAnything, parseIngredientLine, linkSteps, tokensToMarkers, markersToTokens, guessEquipment, timerFrom } from './parse.js';
@@ -554,7 +554,7 @@ function recipeView(r) {
       <div class="h">🍲 COOK IT ANOTHER WAY</div>
       <p class="small muted" style="margin-bottom:10px">The AI chef rewrites it for a different appliance as a new version. Your original stays as it is.</p>
       <div class="chips">${METHODS.filter(([k]) => k && k !== methodOf(r)).map(([k, l]) => `<button class="tchip" data-convert="${esc(k)}">${esc(l)}</button>`).join('')}</div>
-      ${db.plates?.length ? '' : '<p class="small" style="margin-top:12px">Someone needs their food a certain way? <button class="pill" data-go="#/plates">🍽 set up their plate</button></p>'}
+      ${db.plates?.length ? '' : '<p class="small" style="margin-top:12px">Need foods kept apart? <button class="pill" data-go="#/plates">🍽 sensory-friendly plate</button></p>'}
     </div>
     ${r.tips?.length ? `<div class="panel"><div class="h">✨ CHEF’S TIPS</div><ul class="tips">${r.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
 
@@ -813,6 +813,7 @@ function aiView() {
       <input class="field" id="aiDiet" placeholder="e.g. no nuts, vegetarian, dairy-free" value="${esc(a.diet || '')}">
       <label class="row small" style="gap:8px;margin-top:12px"><input type="checkbox" id="aiFridge" ${a.useFridge ? 'checked' : ''}> Use what’s in my fridge (${(db.fridge?.have || []).length} ticked in 🧊 What can I make?)</label>
     </div>
+    <div style="margin-bottom:14px">${sensoryButton(db)}</div>
     ${session.aiTasting ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">TASTING IT…</span><p class="small muted">A second AI is checking the seasoning, amounts, times and safety. Up to a minute.</p><button class="pill" id="aiSkipCheck" style="margin-top:8px">skip the check</button></div>`
       : busy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">COOKING UP ${session.aiPicked ? esc(session.aiPicked.toUpperCase()) : 'YOUR RECIPE'}</span><p class="small muted">${['groq', 'cerebras'].includes(a.engine) ? 'A few seconds…' : a.engine === 'claude' ? 'This takes about 20–40 seconds.' : 'About 10–30 seconds…'}</p></div>`
       : session.ideasBusy ? `<div class="loading">${chef(56)}<div class="loadbar"><i></i></div><span class="px small">THINKING OF IDEAS</span><p class="small muted">A few seconds…</p></div>`
@@ -824,7 +825,6 @@ function aiView() {
       : `<button class="btn ai block" id="aiIdeasGo">✨ SHOW ME IDEAS</button>
         <button class="pill" id="aiGo" style="display:block;margin:10px auto 0">or skip the ideas and make it straight away</button>`}
     <div id="aiMsg">${session.aiError ? `<div class="flag bad" style="margin-top:12px">${esc(session.aiError)}</div>` : ''}</div>
-    ${db.plates?.length ? `<p class="small" style="margin:0 0 12px">🍽 ${db.plates.some((p) => p.inNew !== false) ? 'New recipes will work with your plates.' : 'Plates are left out of new recipes.'} <button class="pill" data-go="#/plates">change</button></p>` : ''}
     ${tastePanel(a)}
     <details class="panel engpanel" ${session.aiCheck || session.aiChecking ? 'open' : ''}>
       <summary class="h">⚙ AI ENGINE · <span class="muted">${esc({ gemini: 'GEMINI', openrouter: 'OPENROUTER', grok: 'GROK', groq: 'GROQ', cerebras: 'CEREBRAS', claude: 'CLAUDE' }[a.engine] || '')}</span></summary>
@@ -1669,6 +1669,7 @@ $app.addEventListener('click', async (e) => {
       db.ai.useFridge = !!document.getElementById('aiFridge')?.checked;
       db.ai.about = (document.getElementById('aiAbout')?.value ?? db.ai.about ?? '').trim();
     };
+    if (t.id === 'aiSensory') { keepForm(); sensoryToggle(db); save(); return rerender(); }
     if (d.idea) { keepForm(); session.aiPrompt = d.idea; return rerender(); }
     if (d.engine) { keepForm(); db.ai.engine = d.engine; save(); return rerender(); }
     if (d.method != null) { keepForm(); db.ai.method = d.method; save(); return rerender(); }
