@@ -808,8 +808,8 @@ function aiView() {
     <div id="aiMsg">${session.aiError ? `<div class="flag bad" style="margin-top:12px">${esc(session.aiError)}</div>` : ''}</div>
     <details class="panel engpanel" ${session.aiCheck || session.aiChecking ? 'open' : ''}>
       <summary class="h">⚙ AI ENGINE · <span class="muted">${esc({ gemini: 'GEMINI', openrouter: 'OPENROUTER', grok: 'GROK', groq: 'GROQ', cerebras: 'CEREBRAS', claude: 'CLAUDE' }[a.engine] || '')}</span></summary>
-      <div class="engines">${engBtn('gemini', 'GEMINI', 'first choice')}${engBtn('openrouter', 'OPENROUTER', 'free models')}${engBtn('grok', 'GROK', 'by xAI')}${engBtn('groq', 'GROQ', 'super fast')}${engBtn('cerebras', 'CEREBRAS', 'lightning fast')}${engBtn('claude', 'CLAUDE', 'best recipes')}</div>
-      ${a.engine === 'gemini' && eng?.openrouter ? '<p class="hint">If Gemini fails, OpenRouter’s free models take over automatically.</p>' : ''}
+      <div class="engines">${engBtn('gemini', 'GEMINI', '1st choice')}${engBtn('groq', 'GROQ', 'gpt-oss-120b')}${engBtn('openrouter', 'OPENROUTER', 'free models')}${engBtn('grok', 'GROK', 'by xAI')}${engBtn('cerebras', 'CEREBRAS', 'lightning fast')}${engBtn('claude', 'CLAUDE', 'best recipes')}</div>
+      ${['gemini', 'groq'].includes(a.engine) ? ((next) => (next.length ? `<p class="hint">If ${ENGINE_NAMES[a.engine]} fails, ${next.join(', then ')} take${next.length === 1 && next[0] !== 'OpenRouter’s free models' ? 's' : ''} over automatically.</p>` : ''))([a.engine === 'gemini' ? 'groq' : 'gemini', 'openrouter'].filter((e) => eng?.[e]).map((e) => ({ groq: 'Groq (gpt-oss-120b)', gemini: 'Gemini', openrouter: 'OpenRouter’s free models' })[e])) : ''}
       ${eng && !Object.values(eng).some(Boolean) ? '<p class="hint" style="color:var(--accent)">The 128bit server didn’t list any AI engines. <button class="pill" id="aiRecheck">↻ check again</button></p>' : ''}
       <button class="btn ghost block" id="aiCheck" style="margin-top:12px" ${session.aiChecking ? 'disabled' : ''}>${session.aiChecking ? '🔍 TESTING EACH ENGINE… (UP TO A MINUTE)' : '🔍 CHECK ENGINES'}</button>
       ${session.aiCheck ? engineReport(session.aiCheck) : ''}
@@ -818,6 +818,7 @@ function aiView() {
   </main>`;
 }
 
+const ENGINE_NAMES = { gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter', grok: 'Grok', cerebras: 'Cerebras', claude: 'Claude' };
 // Ask the server which engines have keys. Re-checked every time AI Chef opens
 // (at most every 15 s), so keys added on the server show up without a restart.
 let enginesAt = 0;
@@ -829,14 +830,14 @@ function refreshEngines(force = false) {
     const before = JSON.stringify(session.aiEngines);
     session.aiEngines = r.engines;
     db.ai ||= { engine: 'gemini', diet: '', servings: 4, time: '', useFridge: false };
-    if (r.engines && !r.engines[db.ai.engine]) db.ai.engine = ['gemini', 'openrouter', 'grok', 'groq', 'cerebras', 'claude'].find((e) => r.engines[e]) || db.ai.engine;
+    if (r.engines && !r.engines[db.ai.engine]) db.ai.engine = ['gemini', 'groq', 'openrouter', 'grok', 'cerebras', 'claude'].find((e) => r.engines[e]) || db.ai.engine;
     if (location.hash === '#/ai' && JSON.stringify(r.engines) !== before) rerender();
   }).catch(() => {}).finally(() => { session.aiEnginesBusy = false; });
 }
 
 // Results of "Check engines": a tiny test recipe through every engine that has a key.
 function engineReport(c) {
-  const names = { gemini: 'Gemini', openrouter: 'OpenRouter', grok: 'Grok', groq: 'Groq', cerebras: 'Cerebras', claude: 'Claude' };
+  const names = ENGINE_NAMES;
   const picks = db.ai?.models || {};
   const rows = Object.entries(names).map(([k, label]) => {
     const r = c[k] || {};
@@ -915,7 +916,7 @@ function showAIDraft(res, parent) {
     session.draft = draft; session.editing = null; session.writing = false;
     session.flags = [
       { level: 'good', text: `✨ Made by the AI chef (${{ claude: 'Claude', groq: 'Groq', gemini: 'Gemini', cerebras: 'Cerebras', openrouter: 'OpenRouter', grok: 'Grok' }[res.engine] || 'AI'}). Check it over, change anything you like, then save.` },
-      ...(res.backupFor ? [{ level: 'warn', text: `${{ gemini: 'Gemini' }[res.backupFor] || res.backupFor} didn’t manage it (${res.firstError || 'no answer'}), so OpenRouter’s free model ${res.model} made this one.` }] : []),
+      ...(res.backupFor ? [{ level: 'warn', text: `${ENGINE_NAMES[res.backupFor] || res.backupFor} didn’t manage it (${res.firstError || 'no answer'}), so ${ENGINE_NAMES[res.engine] || res.engine} (${res.model}) made this one.` }] : []),
       ...(typeof res.remaining === 'number' ? [{ level: 'info', text: `${res.remaining} AI recipe${res.remaining === 1 ? '' : 's'} left today.` }] : []),
     ];
     db.stats.ai = (db.stats.ai || 0) + 1; save();
@@ -983,7 +984,7 @@ async function readPhoto() {
     session.draft = draft; session.editing = null; session.writing = false;
     session.flags = [
       { level: 'good', text: '📸 Read from your photo. Check it against the page, fix anything it misread, then save.' },
-      ...(res.backupFor ? [{ level: 'warn', text: `Gemini didn’t manage it, so OpenRouter’s ${res.model} read this one.` }] : []),
+      ...(res.backupFor ? [{ level: 'warn', text: `Gemini didn’t manage it, so ${ENGINE_NAMES[res.engine] || res.engine} (${res.model}) read this one.` }] : []),
       ...(typeof res.remaining === 'number' ? [{ level: 'info', text: `${res.remaining} AI recipe${res.remaining === 1 ? '' : 's'} left today.` }] : []),
     ];
     session.photoPages = []; session.photoBusy = false;

@@ -1,6 +1,6 @@
 // bitrecipe AI chef: "what do you want to make?" in, a bitrecipe-format recipe out.
-// Engines, in the app's order: Gemini (default), OpenRouter free models, Grok, Groq, Cerebras, Claude.
-// If Gemini fails, the request automatically moves on to OpenRouter's free models.
+// Engines, in the app's order: Gemini (default), Groq (gpt-oss-120b), OpenRouter free models, Grok, Cerebras, Claude.
+// If Gemini fails, the request automatically moves on to Groq, then to OpenRouter's free models.
 //
 // The API keys live only here, as Edge Function secrets (any of them):
 // ANTHROPIC_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, CEREBRAS_API_KEY, OPENROUTER_API_KEY, XAI_API_KEY (Grok). The app calls this function with the signed-in 128bit
@@ -12,6 +12,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
 const MODEL = "claude-opus-5-5";
 // Groq: OpenAI-compatible API; gpt-oss-120b supports strict JSON-schema output.
 const GROQ_MODEL = Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-120b";
+const GROQ_TOKENS = 5000; // the free plan allows about 8,000 tokens a minute, question and answer together
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 // Cerebras and OpenRouter: OpenAI-compatible, like Groq.
 const CEREBRAS_MODEL = Deno.env.get("CEREBRAS_MODEL") ?? "gpt-oss-120b";
@@ -141,6 +142,15 @@ async function giveBack(auth: string): Promise<void> {
   }).catch(() => null);
 }
 
+// Added whenever a new dish is being invented. Never for copying a photo or pasted text.
+const FLAVOUR = `Make it taste great, the way a good cook's best version of this dish would:
+- Season in layers: salt at the start, again while cooking, and a taste-and-adjust step at the end. Give real amounts for salt and spices, and be generous with herbs, garlic and spices for the number of servings.
+- Build a savoury base: brown the meat or vegetables properly (say what colour to look for), cook onions and garlic until sweet and fragrant, fry spices or tomato paste in the fat, and scrape up the browned bits with a splash of liquid.
+- Balance it: something bright at the end (lemon, lime, vinegar, pickles) to cut richness, a little sweetness or heat where it suits, and something deep and savoury (soy sauce, Worcestershire, parmesan, miso, mushrooms, good stock) where it fits the dish.
+- Finish with contrast: fresh herbs, something crunchy, or a quick sauce.
+- Stay true to the dish and its cuisine: use the seasonings that belong there, not every trick at once. Baking and desserts need flavour too (salt, vanilla, browned butter, citrus zest, toasted nuts or spices).
+- Use ordinary supermarket ingredients. The cook's diet, allergies, time, equipment and "avoid" notes always win over flavour.`;
+
 function buildPrompt(b: Record<string, unknown>): string {
   const lines = [`What I want to make: ${String(b.prompt ?? "").slice(0, 1200)}`];
   if (b.servings) lines.push(`Servings: ${Number(b.servings)}`);
@@ -208,9 +218,10 @@ async function withClaude(prompt: string, pick?: string): Promise<{ recipe: Reci
 // Asks for the strict recipe schema first; if that engine/model can't do it,
 // asks again with the schema written into the instructions. normalize() then
 // guarantees a valid recipe either way.
-type Compat = { name: string; url: string; key: string; model: string; tokensParam?: string; headers?: Record<string, string>; body?: Record<string, unknown> };
+type Compat = { maxTokens?: number; name: string; url: string; key: string; model: string; tokensParam?: string; headers?: Record<string, string>; body?: Record<string, unknown> };
 type Img = { mime: string; data: string };
 async function compatEngine(c: Compat, prompt: string, images: Img[] = []): Promise<{ recipe: Recipe; model: string }> {
+  let maxTokens = c.maxTokens ?? 16000;
   const call = async (strictSchema: boolean) => {
     const system = strictSchema ? SYSTEM : `${SYSTEM}\n\nReply with only a JSON object matching this JSON Schema:\n${JSON.stringify(RECIPE_SCHEMA)}`;
     try {
@@ -219,7 +230,7 @@ async function compatEngine(c: Compat, prompt: string, images: Img[] = []): Prom
         headers: { Authorization: `Bearer ${Deno.env.get(c.key)}`, "Content-Type": "application/json", ...(c.headers ?? {}) },
         body: JSON.stringify({
           model: c.model,
-          [c.tokensParam ?? "max_completion_tokens"]: 16000,
+          [c.tokensParam ?? "max_completion_tokens"]: maxTokens,
           messages: [{ role: "system", content: system }, { role: "user", content: images.length ? [...images.map((i) => ({ type: "image_url", image_url: { url: `data:${i.mime};base64,${i.data}` } })), { type: "text", text: prompt }] : prompt }],
           response_format: strictSchema
             ? { type: "json_schema", json_schema: { name: "bitrecipe_recipe", strict: true, schema: RECIPE_SCHEMA } }
@@ -233,6 +244,14 @@ async function compatEngine(c: Compat, prompt: string, images: Img[] = []): Prom
   let res = await call(true);
   let json = await res.json().catch(() => null);
   const errText = () => JSON.stringify(json ?? "");
+  // Small per-minute allowance (Groq's free plan): ask for a shorter answer, or wait a few seconds, then try once more.
+  const wait = Number(res.headers.get("retry-after") ?? NaN);
+  if (c.maxTokens && (res.status === 413 || (res.status === 429 && wait <= 15))) {
+    if (res.status === 413) maxTokens = Math.round(maxTokens * 0.7);
+    else await new Promise((r) => setTimeout(r, wait * 1000 + 300));
+    res = await call(true);
+    json = await res.json().catch(() => null);
+  }
   if ((res.status === 400 || res.status === 404 || res.status === 422) && /schema|response_format|structured|json|support|endpoints?/i.test(errText()) && !/model.*(not exist|not found|invalid)/i.test(errText())) {
     res = await call(false);
     json = await res.json().catch(() => null);
@@ -254,7 +273,7 @@ async function compatEngine(c: Compat, prompt: string, images: Img[] = []): Prom
   return { recipe: normalize(JSON.parse(content)), model: json?.model ?? c.model };
 }
 
-const withGroq = (p: string, m?: string) => compatEngine({ name: "Groq", url: GROQ_URL, key: "GROQ_API_KEY", model: m || GROQ_MODEL }, p);
+const withGroq = (p: string, m?: string) => compatEngine({ name: "Groq", url: GROQ_URL, key: "GROQ_API_KEY", model: m || GROQ_MODEL, maxTokens: GROQ_TOKENS }, p);
 const withCerebras = (p: string, m?: string) => compatEngine({ name: "Cerebras", url: "https://api.cerebras.ai/v1/chat/completions", key: "CEREBRAS_API_KEY", model: m || CEREBRAS_MODEL }, p);
 let orCache: { at: number; ids: string[] } | null = null;
 async function openRouterModels(): Promise<string[]> {
@@ -453,9 +472,9 @@ const ENGINES = {
   cerebras: { key: "CEREBRAS_API_KEY", run: withCerebras },
   openrouter: { key: "OPENROUTER_API_KEY", run: withOpenRouter },
 } as const;
-const ORDER = ["gemini", "openrouter", "grok", "groq", "cerebras", "claude"] as const;
+const ORDER = ["gemini", "groq", "openrouter", "grok", "cerebras", "claude"] as const;
 // Where a failed request goes next (only engines that have a key are used).
-const BACKUP: Partial<Record<string, string>> = { gemini: "openrouter" };
+const BACKUP: Partial<Record<string, Engine[]>> = { gemini: ["groq", "openrouter"], groq: ["gemini", "openrouter"] };
 type Engine = typeof ORDER[number];
 const configured = () => Object.fromEntries(Object.entries(ENGINES).map(([k, v]) => [k, !!Deno.env.get(v.key)]));
 
@@ -680,7 +699,7 @@ async function askCompat(engine: "groq" | "cerebras" | "openrouter", system: str
     method: "POST",
     headers: { Authorization: `Bearer ${Deno.env.get(key)}`, "Content-Type": "application/json", ...(engine === "openrouter" ? { "X-Title": "bitrecipe" } : {}) },
     body: JSON.stringify({
-      model, [engine === "openrouter" ? "max_tokens" : "max_completion_tokens"]: opt.tokens ?? 4000,
+      model, [engine === "openrouter" ? "max_tokens" : "max_completion_tokens"]: engine === "groq" ? Math.min(opt.tokens ?? 4000, 4000) : opt.tokens ?? 4000,
       messages: [{ role: "system", content: strict ? system : `${system}\n\nReply with only JSON matching this schema:\n${JSON.stringify(schema)}` }, { role: "user", content }],
       response_format: strict ? { type: "json_schema", json_schema: { name: "answer", strict: true, schema } } : { type: "json_object" },
     }),
@@ -764,9 +783,9 @@ async function helperTask(body: Record<string, unknown>) {
     // Step 1 of the AI chef: a few dish ideas (title + one-line pitch) to pick from.
     const avoid = (Array.isArray(body.avoid) ? body.avoid : []).slice(0, 20).map((x) => String(x).slice(0, 80));
     const out = await askJSON(
-      "You are a creative home-cooking chef. Suggest distinct dishes the cook could make for their request. Give 3 to 5 options: 3 when the request is very specific (one dish), up to 5 when it is open. Make them genuinely different (cuisine, method or main ingredient). Each has a short appetising title, a one-sentence description of what it is and why it's good (max 25 words), a realistic total time in minutes, and 1-3 short tags (e.g. vegetarian, one-pan, kid-friendly). Follow the diet, time, equipment and ingredient notes strictly.",
+      "You are a creative home-cooking chef. Suggest distinct dishes the cook could make for their request. Give 3 to 5 options: 3 when the request is very specific (one dish), up to 5 when it is open. Make them genuinely different (cuisine, method or main ingredient), and pick dishes with big, clear flavour (a proper sauce, marinade, spice blend, char, herbs or something tangy), never bland versions. Say what makes each one taste good. Each has a short appetising title, a one-sentence description of what it is and why it's good (max 25 words), a realistic total time in minutes, and 1-3 short tags (e.g. vegetarian, one-pan, kid-friendly). Follow the diet, time, equipment and ingredient notes strictly.",
       buildPrompt(body) + (avoid.length ? `\nAlready suggested (give different ones): ${avoid.join("; ")}` : ""),
-      IDEAS_SCHEMA);
+      IDEAS_SCHEMA, { order: ["gemini", "groq", "openrouter", "grok", "cerebras"] });
     const ideas = ((out.data as { ideas?: unknown[] }).ideas ?? []).map((x) => x as Record<string, unknown>)
       .filter((x) => x.title).slice(0, 5)
       .map((x) => ({ title: String(x.title).slice(0, 80), desc: String(x.desc || "").slice(0, 220), minutes: Math.max(0, Math.round(Number(x.minutes) || 0)), tags: (Array.isArray(x.tags) ? x.tags : []).slice(0, 3).map((t) => String(t).slice(0, 20)) }));
@@ -799,6 +818,7 @@ async function helperTask(body: Record<string, unknown>) {
 - ALLERGIES are absolute: no ingredient may contain them, not even as an option, sauce, stock or garnish. "Never use" items are also banned.
 - Each craving must be answered by at least one dinner; copy the craving into "covers" for that dinner.
 - Keep the whole shop under the budget: this matters most after allergies. Whole packs have to be bought, so count pack prices. Reuse ingredients across dinners so packs get finished, and use what's at home first.
+- Cheap must still taste great: every dinner needs a clear flavour (a sauce, marinade, spice mix or something tangy) from low-cost seasonings, and those seasonings go in the ingredient list.
 - Only use the equipment listed, if any, and mix it across the week.
 - List every ingredient with the amount for ${family} people. Use the same plain name for the same ingredient in every dinner, and the names from the price list or kitchen when they fit.
 - "guess" is a rough price for the one pack a shopper would buy; null if you don't know.`,
@@ -832,7 +852,7 @@ async function helperTask(body: Record<string, unknown>) {
     if (!flat.length) return { prices: [], engine: "flyers", model: "" };
     const out = await askJSON(
       "You match recipe ingredients to grocery products. For each FOOD, list the numbers of the products a cook could really buy and use as that ingredient, plain versions first. Leave out products that are a different food, a ready meal, a snack, a flavour (cheddar chips are not cheddar), a drink, baby or pet food, seeds or household goods, and plant-based versions unless asked for. Different forms count only if they'd work the same: canned for canned, fresh or frozen for plain vegetables. If nothing truly fits, give an empty list. Up to 6 numbers per food, using only numbers listed under that food.",
-      text, MATCH_SCHEMA, { order: ["gemini", "openrouter", "grok", "groq", "cerebras"], tokens: 3000, capMs: 45_000 });
+      text, MATCH_SCHEMA, { order: ["gemini", "groq", "openrouter", "grok", "cerebras"], tokens: 3000, capMs: 45_000 });
     const prices = ((out.data as { matches?: any[] }).matches ?? []).filter((m) => items[m?.food]).map((m) => ({ item: items[m.food], offers: (Array.isArray(m.offers) ? m.offers : []).map((n: number) => flat[n]).filter((g: Offer | undefined) => g && found[m.food].includes(g)).slice(0, 8) })).filter((x) => x.offers.length);
     return { prices, engine: out.engine, model: out.model };
   }
@@ -887,7 +907,7 @@ Deno.serve(async (req) => {
     const rows = await flyerSearch("milk", "T5J").catch(() => null);
     return reply(200, { flyers: !!rows?.length, offers: rows?.length ?? 0 });
   }
-  if (req.method === "GET") return reply(200, { engines: configured(), limit: DAILY_LIMIT });
+  if (req.method === "GET") return reply(200, { engines: configured(), order: ORDER, groqModel: GROQ_MODEL, limit: DAILY_LIMIT });
   if (req.method !== "POST") return reply(405, { error: "POST only" });
   const auth = req.headers.get("Authorization") ?? "";
   let body: Record<string, unknown>;
@@ -963,28 +983,27 @@ Deno.serve(async (req) => {
   const t0 = Date.now();
   const prompt = photo ? PHOTO_PROMPT + (body.prompt ? `\nNotes from the cook: ${String(body.prompt).slice(0, 300)}` : "")
     : fromText ? TEXT_PROMPT + String(body.text).slice(0, 14000)
-    : buildPrompt(body);
+    : buildPrompt(body) + (body.base ? "" : `\n\n${FLAVOUR}`);
   const pick = typeof body.model === "string" && MODEL_ID.test(body.model) && engine === want && !photo ? body.model : undefined;
-  const backup = BACKUP[engine] && avail[BACKUP[engine]!] && body.noBackup !== true ? (BACKUP[engine] as Engine) : null;
+  const backups = body.noBackup === true ? [] : (BACKUP[engine] ?? []).filter((e) => canUse(e));
+  const errors: string[] = [];
   try {
-    // with a backup engine, give the first engine 45 s so both fit well inside Supabase's 150 s limit
-    const first = await testLike(engine, pick, prompt, backup ? 45_000 : 110_000, images);
-    if (first.ok && photo && !first.recipe!.steps.length) throw fail(422, "That photo doesn't look like a recipe. Try a clearer shot of the page.");
-    if (first.ok) {
-      log({ engine, model: first.model, ok: true, ms: Date.now() - t0, task: photo ? "photo" : fromText ? "text" : "make" });
-      return reply(200, { recipe: tidy(first.recipe!), remaining, engine, model: first.model });
+    for (const [n, e] of [engine, ...backups].entries()) {
+      // share the time so every engine gets a turn inside Supabase's 150 s limit
+      const left = 125_000 - (Date.now() - t0), more = backups.length - n;
+      if (left < 10_000) break;
+      const r = await testLike(e, n ? undefined : pick, prompt, more ? Math.min(45_000, left - 15_000 * more) : Math.min(110_000, left), images);
+      if (r.ok && photo && !r.recipe!.steps.length) throw fail(422, "That photo doesn't look like a recipe. Try a clearer shot of the page.");
+      if (r.ok) {
+        log({ engine: e, model: r.model, ok: true, ms: Date.now() - t0, task: photo ? "photo" : fromText ? "text" : "make", ...(n ? { backupFor: engine } : {}) });
+        return reply(200, { recipe: tidy(r.recipe!), remaining, engine: e, model: r.model, ...(n ? { backupFor: engine, firstError: errors[0] } : {}) });
+      }
+      log({ engine: e, model: n ? undefined : pick, ok: false, ms: Date.now() - t0, error: r.error?.slice(0, 200) });
+      errors.push(r.error);
+      // a refusal shouldn't hop engines; anything else moves on
+      if (r.status === 422 || r.status === 401 || !backups.length) throw r.err;
     }
-    log({ engine, model: pick, ok: false, ms: Date.now() - t0, error: first.error?.slice(0, 200) });
-    // refusals and key problems shouldn't hop engines; anything else falls back once
-    if (!backup || first.status === 422 || first.status === 401) throw first.err;
-    const bm = body.models && typeof body.models === "object" ? (body.models as Record<string, unknown>)[backup] : undefined;
-    const second = await testLike(backup, typeof bm === "string" && MODEL_ID.test(bm) ? bm : undefined, prompt, Math.min(75_000, 120_000 - (Date.now() - t0)), images);
-    if (!second.ok) {
-      log({ engine: backup, ok: false, ms: Date.now() - t0, error: second.error?.slice(0, 200) });
-      throw fail(502, `${first.error} Then the backup (${backup}) failed too: ${second.error}`);
-    }
-    log({ engine: backup, model: second.model, ok: true, ms: Date.now() - t0, backupFor: engine });
-    return reply(200, { recipe: tidy(second.recipe!), remaining, engine: backup, model: second.model, backupFor: engine, firstError: first.error });
+    throw fail(502, `${errors[0]} The backups failed too: ${errors.slice(1).join(" ")}`);
   } catch (e) {
     await giveBack(auth); // failed attempts don't count against the daily limit
     const code = (e as { status?: number }).status;
