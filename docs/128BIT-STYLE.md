@@ -52,3 +52,25 @@ other 128bit projects.
 - Motion uses `steps()` timing (pixel-snappy), and respects reduced motion.
 - Colours are always user-changeable: everything reads CSS variables
   (`--bg --panel --ink --muted --edge --accent --accent-deep --accent2 --lane1..3 --good`).
+
+## Dungeon mode
+
+An optional style, switched on in Settings › Look & feel. It is an original
+dungeon-crawler look: no logos, characters or art from any existing book or game.
+
+- **Scope.** Everything visual is in `app/css/dungeon.css`, scoped to
+  `html[data-style="dungeon"]`; `app/js/style.js` holds the switch (`isDungeon()`, `D(classic, dungeon)`
+  for copy). Turning it on saves the current theme in `db.prefs.themeBefore` and picks the
+  `dungeon` preset; turning it off restores the saved theme. The palette can still be changed while it's on.
+- **The crawler.** `CRAWLER` in `mascot.js` is drawn on Bit's 32×32 grid with the face rows in the
+  same place, so every mood and arm pose works on him: pot helmet with a plume, stubble and a scar,
+  leather jerkin with strap and buckle, iron pauldron, sword hilt over the shoulder.
+- **The room.** `sceneDungeon()`: brick wall (8×4 bricks, offset rows, moss low down), barred arched
+  window that still shows the real sky, two flickering torches, cauldron over a fire with green
+  bubbles, chest, skull and bones. No seasonal decor in the dungeon.
+- **Word art.** `wordmark.js` draws RECIPIX in 9 px carved-gold letters: lit top edge, dark
+  underside, a glint on each top-left corner, outline and 1 px drop shadow, tinted from `--accent2`.
+- **The System.** Toasts and the mascot bubble become System message boxes. Its lines are dry and a
+  bit rude but always useful; keep new ones that way.
+- **Announcer audio.** `app/audio/*.mp3` (ElevenLabs) play through `announcer.js` only in Dungeon mode
+  with sounds on, at most one line every 2.5 s: welcome, new floor, quest, achievement, recipe cleared.

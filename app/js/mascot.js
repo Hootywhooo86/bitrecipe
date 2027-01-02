@@ -5,6 +5,7 @@
 // flips them with steps() timing.
 
 import { today, streakNow, questState } from './quests.js';
+import { isDungeon } from './style.js';
 
 const mix = (a, pct, b) => `color-mix(in srgb, ${a} ${pct}%, ${b})`;
 const INK = 'var(--ink,#f4f1ff)', BG = 'var(--bg,#0b0b16)', PANEL = 'var(--panel,#141428)', EDGE = 'var(--edge,#2a2a4a)';
@@ -32,6 +33,10 @@ const PAL = {
   9: '#14532d', e: '#22863f', j: '#5fd16a', k: '#8a5a32',
   o: '#f28a1e', p: '#b9560c', l: '#ffc477', x: '#2f8a3a',
   z: '#ff4f86', X: '#a8174a', W: '#ffb3cb',
+  // dungeon mode: stubble, scar, stone (tinted by the theme), moss, fire, bone
+  '+': '#b98663', '*': '#c8705e',
+  '!': mix(EDGE, 35, '#8d8797'), '"': mix(EDGE, 55, '#5b5563'), '#': mix(EDGE, 45, '#34303b'), '$': mix(BG, 55, '#141118'),
+  '%': '#3f6b35', '&': '#7aa84a', '(': '#fff1a0', ',': '#ece4cf', ';': '#a99f88', '^': '#5fd16a', '~': '#2f8a3a',
 };
 
 // ---------- pixel helpers ----------
@@ -100,6 +105,49 @@ const BASE = [
   '.......OOOOOOOO..OOOOOOOO.......',
 ].map(P);
 
+// ---------- the crawler (Dungeon mode), same 32x32 grid so every face and
+// arm pose above works on him too: a dented cooking-pot helmet with a red
+// plume, stubble and a scar, a leather jerkin with a strap and gold buckle,
+// an iron pauldron, bracers and boots.
+const CRAWLER = [
+  '..............OOO...............',
+  '.............ORrRO..............',
+  '.............ORRDO..............',
+  '..........OOOOODOOOOO...........',
+  '........OOiiiLmmmmmmgOO.........',
+  '.......OiiLLimmmmmmmmggO........',
+  '......OiiLimmmmmmmmmmmggO.......',
+  '......OimimmmmmmHmmmmmggO.......',
+  '......OimmmmmmmmHimmmmggO..OOO..',
+  '......OmmmmmmmmmmmmmmmgggOOgHO..',
+  '......OmmmmmmmmmmmmmmmmggHOOOO..',
+  '.....OHgHHHgHHHHgHHHHgHHHgO.....',
+  '.......OBBtSSSSSSSSSSsBbO.......',
+  '.......OBtSSSSSSSSSSSS*bO.......',
+  '.......OSSSLKSSSSSSLKS*sO.......',
+  '.......OSSSKKSSSSSSKKSSsOOYO....',
+  '.......OSPPSSOSSSSOSSPPsOOVO....',
+  '.......OSSSSSSOOOOSSSSSsOOVO....',
+  '.......Os+S+S+SSS+S+S+ssOOVO....',
+  '........Os+S+S+S+S+S+ssO.OVO....',
+  '.........OOOssssssssOOO.OYYYO...',
+  '.......OVBBBBBBBBBBBBBBVO.......',
+  '....OOOmiBBBBBBVBBBBBBBbbOOO....',
+  '...OSsOgmuBBBBBBVBBBBBBbbOSsO...',
+  '...ObbOOuBBBBBBBBVBBBBBbbObbO...',
+  '...ObuOuBBBBBBBBBBVBBBBbbObuO...',
+  '...OSsOVVVVVVVVYyVVVVVVVVOsSO...',
+  '....OOObBBBBBBBBBBBBBBBbbOOO....',
+  '......OOOOOOOOOOOOOOOOOOOO......',
+  '........ObbbbVO..ObbbbVO........',
+  '.......OVuVVVVO..OVuVVVVO.......',
+  '.......OOOOOOOOOOOOOOOOOO.......',
+].map(P);
+// Raised or stirring arms are bare skin with leather sleeves on him.
+const CRAWLER_ARM = { h: 'S', c: 's' };
+const CRAWLER_SLEEVE = { h: 'B', c: 'b' };
+const recolor = (rows, map) => rows.map((r) => [...r].map((ch) => map[ch] || ch).join(''));
+
 const FACE = {
   blink: [[['SS'], 11, 14], [['KK'], 11, 15], [['SS'], 19, 14], [['KK'], 19, 15]],
   open: [[['OMMMMO', 'SOTTOS', '.SOOS.'], 13, 16]],
@@ -131,16 +179,18 @@ function armsUp(g) {
   paint(g, ['____', '____', '____', '____', '.___'], 3, 23); // clear lowered arms
   paint(g, ['____', '____', '____', '____', '___.'], 25, 23);
   paint(g, ['O', 'O', 'O', 'O', 'O'], 6, 23); paint(g, ['O', 'O', 'O', 'O', 'O'], 25, 23);
-  paint(g, ARM_UP, 2, 13);
-  paint(g, mirror(ARM_UP).map((r) => r.replace(/c(h+)/, '$1c')), 25, 13);
+  const arm = isDungeon() ? recolor(ARM_UP, CRAWLER_ARM) : ARM_UP;
+  paint(g, arm, 2, 13);
+  paint(g, isDungeon() ? recolor(mirror(ARM_UP).map((r) => r.replace(/c(h+)/, '$1c')), CRAWLER_ARM) : mirror(ARM_UP).map((r) => r.replace(/c(h+)/, '$1c')), 25, 13);
   return g;
 }
 // Right arm reaching out to stir a pot (hand at x29-30, y23-24).
 function armStir(g, dy = 0) {
   paint(g, ['____', '____', '____', '____', '_'], 25, 23);
   paint(g, ['O', 'O', 'O', 'O', 'O'], 25, 23);
-  paint(g, ['cOOOOOOO', 'chhcOtSO', 'chccOSsO', 'cOOOOOOO'], 24, 22 + dy);
-  if (dy) paint(g, ['c'], 24, 25);
+  const sl = (rows) => (isDungeon() ? recolor(rows, CRAWLER_SLEEVE) : rows);
+  paint(g, sl(['cOOOOOOO', 'chhcOtSO', 'chccOSsO', 'cOOOOOOO']), 24, 22 + dy);
+  if (dy) paint(g, sl(['c']), 24, 25);
   return g;
 }
 // Confetti pixels (two layouts) and sleepy Zs.
@@ -152,17 +202,18 @@ const CONF2 = [
 ];
 const confetti = (g, set) => { set.forEach(([rows, x, y]) => paint(g, rows, x, y)); return g; };
 
+const base = () => (isDungeon() ? CRAWLER : BASE);
 const MOODS = {
-  idle: () => { const a = copy(BASE); return [a, face(copy(BASE), 'blink')]; },
-  happy: () => { const a = face(copy(BASE), 'happy'); face(a, 'open'); return [a, shiftUp(a)]; },
-  cheer: () => { const a = armsUp(face(face(copy(BASE), 'happy'), 'open')); return [a, shiftUp(a)]; },
-  celebrate: () => { const a = armsUp(face(face(copy(BASE), 'happy'), 'open')); return [confetti(copy(a), CONF), confetti(shiftUp(a), CONF2)]; },
-  cook: () => { const a = armStir(face(copy(BASE), 'happy')); const b = armStir(face(copy(BASE), 'happy'), 1); return [a, b]; },
-  sleepy: () => { const a = face(copy(BASE), 'sleepy'); const b = face(copy(BASE), 'sleepy'); face(b, 'oh'); return [a, b]; },
-  oops: () => { const a = face(copy(BASE), 'oh'); return [a, face(copy(a), 'blink')]; },
+  idle: () => { const a = copy(base()); return [a, face(copy(base()), 'blink')]; },
+  happy: () => { const a = face(copy(base()), 'happy'); face(a, 'open'); return [a, shiftUp(a)]; },
+  cheer: () => { const a = armsUp(face(face(copy(base()), 'happy'), 'open')); return [a, shiftUp(a)]; },
+  celebrate: () => { const a = armsUp(face(face(copy(base()), 'happy'), 'open')); return [confetti(copy(a), CONF), confetti(shiftUp(a), CONF2)]; },
+  cook: () => { const a = armStir(face(copy(base()), 'happy')); const b = armStir(face(copy(base()), 'happy'), 1); return [a, b]; },
+  sleepy: () => { const a = face(copy(base()), 'sleepy'); const b = face(copy(base()), 'sleepy'); face(b, 'oh'); return [a, b]; },
+  oops: () => { const a = face(copy(base()), 'oh'); return [a, face(copy(a), 'blink')]; },
 };
 const frameCache = {};
-const framesOf = (mood) => (frameCache[mood] ||= (MOODS[mood] || MOODS.idle)());
+const framesOf = (mood) => (frameCache[(isDungeon() ? 'd:' : '') + mood] ||= (MOODS[mood] || MOODS.idle)());
 const groups = (frames, ox = 0, oy = 0) => frames.map((f, i) => `<g class="k${i}">${rects(f, ox, oy)}</g>`).join('');
 
 // Bit on his own, e.g. for empty states. Moods: idle, happy, cheer, celebrate, cook, sleepy, oops.
@@ -301,6 +352,98 @@ function sceneSvg(mood, sky, sea) {
   return `<svg class="mc-scene-svg" viewBox="0 0 ${SW} ${SH}" width="${SW * 2.5}" height="${SH * 2.5}" shape-rendering="crispEdges" aria-hidden="true" style="--sky1:${sky.s1};--sky2:${sky.s2};--sun:${sky.sun};--sun2:${sky.sun2}">${rects(g)}${anim}${decor}</svg>`;
 }
 
+// ---------- Dungeon mode: the crawler's room, 60x38 ----------
+// Stone bricks with mortar, moss and cracks; a barred window that still shows
+// the real time of day; two wall torches; a bubbling cauldron over a fire;
+// a treasure chest and a pile of bones on the flagstones.
+const TORCH = [
+  ['..(..', '.(l(.', '.lol.', 'Oolo.', '.OpO.'],
+  ['.(...', '..(l.', '.loo.', '.oloO', '.OpO.'],
+];
+const SCONCE = ['.OuO.', 'OHuHO', '.OUO.', '..O..'];
+const CHEST = [
+  '..OOOOOOOOOOO..',
+  '.OvuuuYuuuuuUO.',
+  'OvuuuuYuuuuuuUO',
+  'OYYYYYYYYYYYYYO',
+  'OuuuuuOyOuuuuUO',
+  'OuuuuuOZOuuuuUO',
+  'OUUUUUUUUUUUUVO',
+  'OYYYYYYYYYYYYZO',
+  '.OOOOOOOOOOOOO.',
+];
+const BONES = ['.,,....,,.', ',;O,,,,O;,', '.OO;;;;OO.', '...OOOO...'];
+const SKULL = ['.O,,,O.', 'O,,,,,O', 'O,OO,OO', 'O,,;,,O', '.O,;,O.', '..OOO..'];
+const CAULDRON = [
+  '..OOOOOOOOOOOO..',
+  '.OH^^&^^^^&^^HO.',
+  'OOOOOOOOOOOOOOOO',
+  'OOmmgggggggHHHOO',
+  '.OmiggggggggHHO.',
+  '.OmgggggggggHHO.',
+  '.OggggggggggHHO.',
+  '..OgggggggggHO..',
+  '...OOOOOOOOOO...',
+  '...O.O....O.O...',
+];
+const FIRE = [
+  ['..(....(..', '.(l(..(l(.', '.loo(.olo.', 'Olooolooo.'],
+  ['...(..(...', '..(l((l...', '.(loolo(..', '.loooooloO'],
+];
+const BUBBLES = [
+  ['..&...^..', '.^...&...', '..~...^..', '...~.&...', '..&...~..', '...~.....'],
+  ['...^.&...', '..&...^..', '.^...&...', '..~...~..', '...~.&...', '.....~...'],
+];
+
+function sceneDungeon(mood, sky) {
+  const g = grid(SW, SH);
+  const floorY = 31;
+  // bricks 8x4, every other row offset by half a brick
+  const hash = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
+  for (let y = 0; y < floorY; y++) for (let x = 0; x < SW; x++) {
+    const row = Math.floor(y / 4), bx = (x + (row % 2) * 4) % 8, by = y % 4;
+    const brick = Math.floor((x + (row % 2) * 4) / 8) * 31 + row;
+    if (by === 3 || bx === 7) { g[y][x] = '$'; continue; }
+    g[y][x] = by === 0 || bx === 0 ? '!' : by === 2 || bx === 6 ? '#' : '"';
+    if (hash(brick, 7) % 11 === 0 && by === 1 && bx === 3) g[y][x] = '$'; // a crack
+    if (y > floorY - 9 && hash(brick, 3) % 5 === 0 && by >= 1) g[y][x] = hash(x, y) % 3 ? '%' : '&'; // moss low on the wall
+  }
+  // flagstones
+  for (let y = floorY; y < SH; y++) for (let x = 0; x < SW; x++) {
+    const off = (y - floorY) % 4 < 2 ? 0 : 5;
+    g[y][x] = y === floorY ? 'O' : (y - floorY) % 4 === 0 || (x + off) % 10 === 9 ? '$' : (y - floorY) % 4 === 1 ? '!' : '"';
+  }
+  // barred window (arched), showing the sky
+  const wx = 38, wy = 2, ww = 14, wh = 11;
+  for (let y = wy; y < wy + wh; y++) for (let x = wx; x < wx + ww; x++) {
+    const arch = y < wy + 3 && Math.abs(x - (wx + ww / 2 - 0.5)) > (ww / 2) - (wy + 3 - y) * 1.2;
+    if (arch) continue;
+    const edge = x === wx || x === wx + ww - 1 || y === wy + wh - 1;
+    g[y][x] = edge ? 'O' : (x - wx) % 4 === 2 ? 'H' : y < wy + 6 ? '2' : '3';
+  }
+  for (let x = wx; x < wx + ww; x++) for (let y = wy; y < wy + 4; y++) {
+    if (g[y][x] !== 'O' && (g[y][x] === '2' || g[y][x] === 'H') && (y === wy || g[y - 1][x] === '!' || g[y - 1][x] === '"' || g[y - 1][x] === '#' || g[y - 1][x] === '$')) { g[y][x] = 'O'; break; }
+  }
+  if (sky.k === 'night') { g[wy + 3][wx + 4] = '6'; g[wy + 5][wx + 9] = '6'; g[wy + 2][wx + 7] = '4'; g[wy + 3][wx + 7] = '5'; }
+  else g[wy + (sky.k === 'evening' ? 7 : 3)][wx + 9] = '4';
+  paint(g, ['O'.repeat(ww + 2), 'O' + '!'.repeat(ww) + 'O', '.' + 'O'.repeat(ww) + '.'], wx - 1, wy + wh - 1); // stone sill
+  // torches either side of the window
+  paint(g, SCONCE, 32, 9); paint(g, SCONCE, 55, 9);
+  // cauldron over the fire, chest and bones on the floor
+  paint(g, CAULDRON, 31, floorY - 11);
+  paint(g, CHEST, 45, floorY - 8);
+  paint(g, SKULL, 50, floorY - 14); // a skull keeps watch on the chest
+  paint(g, BONES, 50, floorY + 2); // and its friend's bones lie on the flagstones
+
+  const frames = framesOf(mood);
+  let anim = `<g class="mc-anim mc-${mood}">${groups(frames, -1, 2)}</g>`;
+  if (mood === 'cook') anim += `<g class="mc-anim mc-stir">${SPOON.map((sp, i) => `<g class="k${i}">${rects(paint(grid(6, 6), sp), 30, floorY - 12 + i)}</g>`).join('')}</g>`;
+  const loop = (set, w, h, x, y, cls) => `<g class="mc-anim ${cls}">${set.map((f, i) => `<g class="k${i}">${rects(paint(grid(w, h), f), x, y)}</g>`).join('')}</g>`;
+  let decor = loop(TORCH, 5, 5, 32, 4, 'mc-torch') + loop(TORCH, 5, 5, 55, 4, 'mc-torch')
+    + loop(FIRE, 10, 4, 34, floorY - 2, 'mc-fire') + loop(BUBBLES, 9, 6, 34, floorY - 17, 'mc-steam');
+  return `<svg class="mc-scene-svg mc-dungeon" viewBox="0 0 ${SW} ${SH}" width="${SW * 2.5}" height="${SH * 2.5}" shape-rendering="crispEdges" aria-hidden="true" style="--sky1:${sky.s1};--sky2:${sky.s2};--sun:${sky.sun};--sun2:${sky.sun2}">${rects(g)}${decor}${anim}</svg>`;
+}
+
 // ---------- what Bit says ----------
 const TIPS = [
   'Salt pasta water like the sea. Well, almost.',
@@ -314,6 +457,22 @@ const TIPS = [
   'Pat things dry for a crispier sear.',
   'Freeze leftover sauce in an ice cube tray.',
 ];
+// Dungeon mode: the dungeon's System talks instead. Dry, a bit rude, still useful.
+const DUNGEON_TIPS = [
+  'Salt the pasta water. The dungeon demands sodium.',
+  'Rest your meat 5 minutes. It has been through a lot.',
+  'Toast spices in a dry pan. They respond well to threats.',
+  'A squeeze of lemon revives a dead dish. Necromancy, basically.',
+  'Read the whole recipe first. Traps are usually on step 6.',
+  'Hot pan, then oil, then food. Sticking is a skill issue.',
+  'Pat things dry for a crispier sear. Water is the enemy.',
+  'Taste as you go. The System cannot taste. Tragic.',
+  'Freeze leftover sauce in an ice cube tray. Loot for later.',
+  'Sharp knives are safer than dull ones. Ask any crawler.',
+];
+const DUNGEON_HEADS = { morning: 'SYSTEM: FLOOR IS OPEN', afternoon: 'SYSTEM NOTICE', evening: 'SYSTEM: DINNER HOUR', night: 'SYSTEM: GO TO BED, CRAWLER' };
+export const tipPool = () => (isDungeon() ? DUNGEON_TIPS : TIPS);
+
 const SEASON_TIPS = {
   winter: ['Snow outside? Soup weather!', 'Cozy tip: warm your plates in a low oven.'],
   autumn: ['Roast pumpkin seeds with salt. Snack time!', 'Squash season! Roast it with maple and chilli.'],
@@ -365,16 +524,28 @@ export function mascotMood(db, d = new Date()) {
     mood = sky.k === 'morning' ? 'happy' : 'idle';
   }
   if (sky.k === 'night' && mood !== 'celebrate') mood = 'sleepy';
+  if (isDungeon()) {
+    head = DUNGEON_HEADS[sky.k];
+    if (planned.length) {
+      const r = planned[0];
+      line = `Tonight’s boss fight: <a href="#/r/${escH(r.id)}">${escH(r.title)}</a>. Don’t die.`;
+    } else if (allDone) line = 'All quests cleared. The System is mildly impressed.';
+    else if (streak >= 2) line = `${streak}-day streak. Keep cooking or the dungeon wins.`;
+    else if (sky.k === 'night') line = 'Midnight snack detected. The System saw nothing.';
+    else if (left && (daySeed(d) + h) % 2) line = `${left} quest${left > 1 ? 's' : ''} left on this floor. Move it, crawler.`;
+    else line = `Tip: ${pick(DUNGEON_TIPS, daySeed(d) + h)}`;
+  }
   return { head, line, mood, sky, sea };
 }
 
 // The home hero card: Bit in his kitchen with a speech bubble.
 export function mascotCard(db) {
   const d = new Date();
-  const { head, line, mood, sky, sea } = mascotMood(db, d);
-  return `<div class="panel mc-card mc-${sky.k}${sea ? ' mc-' + sea : ''}">
+  const { head, line, mood, sky, sea: season_ } = mascotMood(db, d);
+  const sea = isDungeon() ? null : season_; // no snow or pumpkins in the dungeon
+  return `<div class="panel mc-card${isDungeon() ? ' mc-dng' : ''} mc-${sky.k}${sea ? ' mc-' + sea : ''}">
     ${sea === 'winter' ? '<i class="mc-snow" aria-hidden="true"></i><i class="mc-snow mc-snow2" aria-hidden="true"></i>' : ''}
-    <button class="mc-scene" type="button" aria-label="Bit the chef. Tap for a tip">${sceneSvg(mood, sky, sea)}</button>
+    <button class="mc-scene" type="button" aria-label="${isDungeon() ? 'Bit the crawler' : 'Bit the chef'}. Tap for a tip">${isDungeon() ? sceneDungeon(mood, sky) : sceneSvg(mood, sky, sea)}</button>
     <div class="mc-bubble" role="status"><b class="px">${escH(head)}</b><span class="mc-line">${line}</span></div>
   </div>`;
 }
@@ -393,7 +564,7 @@ if (typeof document !== 'undefined') {
     const lineEl = card?.querySelector('.mc-line');
     if (lineEl) {
       const sea = season();
-      const pool = [...TIPS, ...(SEASON_TIPS[sea] || [])];
+      const pool = isDungeon() ? DUNGEON_TIPS : [...TIPS, ...(SEASON_TIPS[sea] || [])];
       let t;
       do t = pick(pool, Math.floor(Math.random() * 1000)); while (pool.length > 1 && lineEl.textContent === 'Tip: ' + t);
       lineEl.textContent = 'Tip: ' + t;

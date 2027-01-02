@@ -27,6 +27,8 @@ export const PRESETS = {
   dusk: { name: 'Super Dusk', bg: '#16112a', panel: '#241c44', edge: '#4b3d80', ink: '#f3eeff', muted: '#ab9fdc', accent: '#b48cff', accent2: '#ffd25a', good: '#6fe7a2', lane1: '#5cb8ff', lane2: '#ff6b7a', lane3: '#7cf0c4' },
   neon: { name: 'Neon Arcade', bg: '#07060f', panel: '#120f26', edge: '#30296a', ink: '#f6f7ff', muted: '#9599d4', accent: '#ff3dd4', accent2: '#3df4ff', good: '#b8ff3d', lane1: '#3df4ff', lane2: '#ffe53d', lane3: '#ff3dd4' },
   cabin: { name: 'Cosy Cabin', bg: '#1b110b', panel: '#2b1c12', edge: '#5a3a25', ink: '#fcefdc', muted: '#cfab88', accent: '#e8743c', accent2: '#f6c66e', good: '#a2cc5e', lane1: '#f6c66e', lane2: '#86c0d2', lane3: '#e0857a' },
+  // Dungeon mode's palette: soot-black stone, parchment text, torch orange, treasure gold, goblin green
+  dungeon: { name: 'Dungeon', bg: '#0d0b0f', panel: '#1c1920', edge: '#3d3641', ink: '#efe6d2', muted: '#a89b86', accent: '#e0692b', accent2: '#f0c04a', good: '#6fbf3f', lane1: '#f0c04a', lane2: '#6fbf3f', lane3: '#d0566a' },
   advance: { name: 'Advance Teal', bg: '#0a1f23', panel: '#113238', edge: '#24606a', ink: '#eafcf7', muted: '#94c8c0', accent: '#2fc8b9', accent2: '#ffc070', good: '#ade66e', lane1: '#ffc070', lane2: '#ff94a8', lane3: '#9dd4ff' },
 };
 

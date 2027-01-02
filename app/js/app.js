@@ -7,6 +7,9 @@ import { PRESETS, TOKENS, applyTheme, contrastReport, fixContrast } from './them
 import { logoSvg } from './logo.js';
 import { CATEGORIES, categoryOf, shelves, categoryLabel } from './categories.js';
 import { foodIcon } from './food-art.js';
+import { setStyle, isDungeon, D } from './style.js';
+import { wordmarkSvg } from './wordmark.js';
+import { announce, setVoiceEnabled } from './announcer.js';
 import { resolveBoard, syncBoards } from './pinterest.js';
 import { buildList, listAsText, DEFAULT_PANTRY, PANTRY_AISLE } from './grocery.js';
 import { chef, flame, trophy } from './sprites.js';
@@ -72,6 +75,8 @@ function paint(t) {
   BitNative?.setBars({ color: t.bg, light: document.documentElement.dataset.light === '1' }).catch(() => {});
 }
 paint(theme());
+setStyle(db.prefs?.style);
+setVoiceEnabled(db.prefs?.sound !== false);
 
 const $app = document.getElementById('app');
 const go = (hash) => { location.hash = hash; };
@@ -125,18 +130,18 @@ function award(xp, why) {
   const after = levelOf(db.xp);
   if (xp) emit('xp.earned', { xp, why });
   if (xp) { sfx.floatXP(xp); if (after.level <= before) sfx.play('coin'); }
-  if (after.level > before) { celebrate('LEVEL UP!', `LV ${after.level} · ${after.title}`, true); emit('level.up', { level: after.level, title: after.title }); }
+  if (after.level > before) { celebrate(D('LEVEL UP!', 'NEW FLOOR!'), `${D('LV', 'FLOOR')} ${after.level} · ${after.title}`, true); announce('floor'); emit('level.up', { level: after.level, title: after.title }); }
   badgeCheck();
   save();
 }
 function badgeCheck() {
-  for (const b of checkBadges(db)) { celebrate('BADGE UNLOCKED', b.name); emit('badge.unlocked', { badge: b.id, name: b.name }); }
+  for (const b of checkBadges(db)) { celebrate(D('BADGE UNLOCKED', 'ACHIEVEMENT UNLOCKED'), b.name); announce('badge'); emit('badge.unlocked', { badge: b.id, name: b.name }); }
   save();
 }
 // Daily quests: count an action, celebrate finished quests.
 function track(k, n = 1) {
   const { fresh, all } = bump(db, k, n);
-  for (const q of fresh) { celebrate('QUEST COMPLETE', `${q.text} · +${q.xp} XP`); award(q.xp, 'quest'); }
+  for (const q of fresh) { celebrate('QUEST COMPLETE', `${q.text} · +${q.xp} XP`); announce('quest'); award(q.xp, 'quest'); }
   if (all) { celebrate('ALL QUESTS DONE!', `+${QUEST_XP_ALL} XP bonus`, true); award(QUEST_XP_ALL, 'quests'); }
   save();
 }
@@ -170,7 +175,7 @@ function levelBar() {
   const L = levelOf(db.xp || 0);
   const pct = Math.round((L.into / L.need) * 100);
   const got = Object.keys(db.badges || {}).length;
-  return `<button class="panel lvl" data-go="#/badges"><div class="row" style="justify-content:space-between"><span class="px lvtag">LV ${L.level}</span><b class="grow">${esc(L.title)}</b><span class="small muted">${trophy(16)} ${got}/${BADGES.length}</span></div>
+  return `<button class="panel lvl" data-go="#/badges"><div class="row" style="justify-content:space-between"><span class="px lvtag">${D('LV', 'FLOOR')} ${L.level}</span><b class="grow">${esc(L.title)}</b><span class="small muted">${trophy(16)} ${got}/${BADGES.length}</span></div>
     <div class="xpbar"><i style="width:${pct}%"></i></div><span class="small muted">${L.into}/${L.need} XP to next level · ${db.xp || 0} total</span></button>`;
 }
 
@@ -256,7 +261,9 @@ function libraryView() {
   const hasFamily = (db.family?.books || []).length > 0;
   return `
   <header class="top">
-    <div class="brand">${logoSvg({ size: 44 })}<span class="word">Reci<i>pix</i></span></div>
+    <div class="brand">${logoSvg({ size: 44 })}${isDungeon()
+      ? `<span class="dword">${wordmarkSvg('Recipix', 28)}<small>FLOOR ${levelOf(db.xp || 0).level} · DUNGEON KITCHEN</small></span>`
+      : '<span class="word">Reci<i>pix</i></span>'}</div>
     ${session.syncing ? '<span class="pill sync">⟳ PINTEREST</span>' : ''}
     <button class="icon-btn" data-go="#/settings" aria-label="Settings">${ico('gear', 24)}</button>
   </header>
@@ -282,7 +289,7 @@ function libraryView() {
         ...(pool.some((r) => r.time?.total > 0 && r.time.total <= 30) || f === 'quick' ? [['quick', '⚡ 30 MIN OR LESS']] : []),
         ...(pool.some((r) => r.cooked) && pool.some((r) => !r.cooked) || f === 'untried' ? [['untried', '✦ NOT COOKED YET']] : []), ...tags.map((t) => [t, t.toUpperCase()]), ...(hasFamily ? [['family', '👪 FAMILY']] : [])].map(([k, l]) => `<button class="fchip${f === k ? ' on' : ''}" data-filter="${esc(k)}">${esc(l)}</button>`).join('')}
     </div>
-    <div class="h">${fam ? 'FAMILY COOKBOOK' : f === 'all' ? 'COOKBOOK' : f === 'fav' ? 'FAVOURITES' : f === 'slow' ? 'SLOW COOKER' : f === 'quick' ? '30 MIN OR LESS' : f === 'untried' ? 'NOT COOKED YET' : f.startsWith('cat:') ? esc(categoryLabel(f.slice(4)).toUpperCase()) : esc(f.toUpperCase())} · ${list.length}</div>
+    <div class="h">${fam ? 'FAMILY COOKBOOK' : f === 'all' ? D('COOKBOOK', 'LOOT LOG') : f === 'fav' ? 'FAVOURITES' : f === 'slow' ? 'SLOW COOKER' : f === 'quick' ? '30 MIN OR LESS' : f === 'untried' ? 'NOT COOKED YET' : f.startsWith('cat:') ? esc(categoryLabel(f.slice(4)).toUpperCase()) : esc(f.toUpperCase())} · ${list.length}</div>
     ${list.length ? list.map((r) => `
       <div class="panel rcard" data-open="${esc(r._shared ? 'f:' + r.id : r.id)}">
         ${r.photo ? photoTag(r, 'thumb') : `<div class="cattile" title="${esc(categoryLabel(categoryOf(r)))}">${foodIcon(categoryOf(r), 48)}</div>`}
@@ -655,7 +662,9 @@ function settingsView() {
 
     <div class="panel">
       <div class="h">LOOK & FEEL</div>
-      <button class="btn ghost block" data-go="#/theme">🎨 COLOURS & THEMES</button>
+      <div class="setrow dngrow"><div class="grow"><b>Dungeon mode</b><span class="small muted">Stone walls, torchlight and carved gold lettering. Bit becomes a crawler, and the dungeon’s System has opinions about your cooking.</span></div>
+        <div class="seg-ctl" style="width:150px"><button data-dstyle="1" class="${isDungeon() ? 'on' : ''}">ON</button><button data-dstyle="0" class="${isDungeon() ? '' : 'on'}">OFF</button></div></div>
+      <button class="btn ghost block" data-go="#/theme" style="margin-top:10px">🎨 COLOURS & THEMES</button>
       <div class="setrow" style="margin-top:10px"><div class="grow"><b>Animations</b><span class="small muted">Steam, bubbling timers, confetti and wipes.</span></div>
         <div class="seg-ctl" style="width:150px"><button data-motion="1" class="${db.prefs.motion !== false ? 'on' : ''}">ON</button><button data-motion="0" class="${db.prefs.motion === false ? 'on' : ''}">CALM</button></div></div>
       <div class="setrow" style="margin-top:10px"><div class="grow"><b>Sounds & haptics</b><span class="small muted">Chiptune blips, fanfares and little buzzes.</span></div>
@@ -1323,7 +1332,7 @@ function renderCook() {
     if (t.id === 'next') {
       ctx.done.add(r.steps[c.i].id);
       if (c.i < r.steps.length - 1) { c.i++; c.dir = 'fwd'; sfx.play('tick'); return renderCook(); }
-      sfx.play('quest');
+      sfx.play('quest'); announce('cooked');
       r.cooked = (r.cooked || 0) + 1;
       if (r.lanes.length >= 3) db.stats.threeTrack = (db.stats.threeTrack || 0) + 1;
       setTimeout(() => award(XP.cook, 'cooked'), 1400);
@@ -1931,8 +1940,20 @@ $app.addEventListener('click', async (e) => {
     return rerender();
   }
   if (t.id === 'backup') return saveBackup();
+  if (d.dstyle) {
+    const on = d.dstyle === '1';
+    if (on === isDungeon()) return;
+    if (on) { db.prefs.themeBefore = db.theme; db.theme = { preset: 'dungeon', custom: null }; }
+    else { db.theme = db.prefs.themeBefore || { preset: 'tomato', custom: null }; delete db.prefs.themeBefore; }
+    db.prefs.style = on ? 'dungeon' : 'classic';
+    setStyle(db.prefs.style); paint(theme()); save();
+    sfx.play(on ? 'levelUp' : 'whoosh');
+    toast(on ? 'Welcome to the dungeon, crawler.' : 'Back to the kitchen');
+    if (on) announce('welcome');
+    return rerender();
+  }
   if (d.motion) { db.prefs.motion = d.motion === '1'; save(); setMotion(); return rerender(); }
-  if (d.sound) { db.prefs.sound = d.sound === '1'; save(); sfx.setEnabled(db.prefs.sound); sfx.play('coin'); return rerender(); }
+  if (d.sound) { db.prefs.sound = d.sound === '1'; save(); sfx.setEnabled(db.prefs.sound); setVoiceEnabled(db.prefs.sound); sfx.play('coin'); return rerender(); }
 
   // theme screen
   if (d.preset) { db.theme = { preset: d.preset, custom: null }; paint(theme()); save(); return rerender(); }
